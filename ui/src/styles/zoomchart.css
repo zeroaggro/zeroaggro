@@ -1,0 +1,111 @@
+/* The zoomable chart (components/charts/ZoomableChart.vue), ported from docs/mockups/zeroaggro-project-workspace.html (#278). */
+.zc { border-radius: 8px; outline-offset: 6px; }
+.zc-pad { padding: 14px 16px 16px; }
+.zc-more { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); }
+.zc-more .in { width: auto; max-width: 220px; height: 28px; padding: 0 8px; font-size: 12px; }
+.zc-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.zc-bar .btn.sm .ic { width: 13px; height: 13px; }
+.respill {
+  display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px 0 9px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--fg);
+  font: 550 12px var(--mono); white-space: nowrap; transition: border-color .3s, background .3s;
+}
+.respill i { width: 7px; height: 7px; flex: none; border-radius: 99px; background: var(--s-custom); }
+.respill small { font: 450 11.5px var(--font); color: var(--fg-3); }
+.zc.loading .respill i { width: 11px; height: 11px; background: none; border: 2px solid var(--line-strong); border-top-color: var(--info); animation: zc-spin .7s linear infinite; }
+.respill.new { border-color: var(--info); background: color-mix(in srgb, var(--info) 14%, transparent); }
+@keyframes zc-spin { to { transform: rotate(360deg); } }
+.zc-cap { display: flex; align-items: baseline; gap: 2px 10px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.zc-cap > b { color: var(--fg-2); font-weight: 550; }
+.zc-band { display: inline-flex; align-items: center; gap: 7px; color: var(--fg-2); }
+.lg-band { width: 12px; height: 12px; flex: none; border-radius: 3px; background: color-mix(in srgb, var(--warn) 22%, transparent); border-inline: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); }
+.zc-area { position: relative; margin-top: 2px; }
+.zc-load { position: absolute; inset: 0 0 auto 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 3; }
+.zc.loading .zc-load { opacity: 1; }
+.zc-load::after { content: ""; position: absolute; inset: 0; width: 35%; border-radius: 2px; background: var(--info); animation: zc-slide .8s ease-in-out infinite; }
+@keyframes zc-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.zc-empty { padding: 36px 0; text-align: center; font-size: 12.5px; color: var(--fg-3); }
+.zc-table { max-height: 380px; overflow: auto; padding-inline: 0; margin-top: 8px; }
+
+.zs { padding-top: 10px; }
+.zs + .zs { border-top: 1px solid var(--line); margin-top: 8px; }
+.zs-h { display: flex; align-items: center; gap: 6px 9px; flex-wrap: wrap; min-height: 26px; }
+.zs-h > b { font-size: 13px; font-weight: 600; }
+.zs-v { margin-left: auto; display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.zs-v b { font-size: 18px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.zs-v i { font-style: normal; font-size: 12px; color: var(--fg-3); }
+
+.plot { position: relative; height: 84px; margin-top: 2px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.zc.sel .plot, .zc.shift .plot { cursor: crosshair; }
+.zc.drag .plot { cursor: grabbing; }
+.plot svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.plot path { vector-effect: non-scaling-stroke; }
+.plot .gridl { fill: none; stroke: var(--grid); stroke-width: 1; }
+.plot .thr { fill: none; stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 4; opacity: .85; }
+.plot .ln { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.plot .lone { fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+.plot .ar { fill: currentColor; opacity: .1; stroke: none; }
+.plot .br { fill: currentColor; stroke: none; }
+.pband { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--warn) 10%, transparent); border-left: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); pointer-events: none; }
+.yt { position: absolute; left: 0; top: 0; font-size: 10px; line-height: 12px; color: var(--fg-3); background: var(--surface); padding: 0 5px 0 0; border-radius: 0 0 4px 0; font-variant-numeric: tabular-nums; pointer-events: none; }
+.yt.b { top: auto; bottom: 0; border-radius: 0 4px 0 0; }
+.yt.r { left: auto; right: 0; padding: 0 0 0 5px; border-radius: 0 0 0 4px; }
+.yt.r.b { border-radius: 4px 0 0 0; }
+.xline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); pointer-events: none; }
+.xdot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 99px; background: currentColor; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+.zb { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--info) 16%, transparent); border-inline: 1px solid var(--info); pointer-events: none; }
+.xaxis { position: relative; height: 22px; margin-top: 4px; font-size: 10.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.xaxis span { position: absolute; top: 5px; transform: translateX(-50%); white-space: nowrap; }
+.xaxis .xt { top: 1px; padding: 2px 6px; border-radius: 5px; background: var(--fg); color: var(--bg); font-weight: 600; z-index: 2; }
+
+.zc-nav { position: relative; display: block; width: 100%; height: 16px; margin-top: 4px; cursor: pointer; }
+.zc-nav::before { content: ""; position: absolute; inset: 6px 0; border-radius: 99px; background: var(--surface-3); }
+.zc-nav i { position: absolute; top: 4px; bottom: 4px; min-width: 8px; border-radius: 99px; background: var(--fg-3); }
+.zc-nav-l { display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.zc-hint { display: flex; gap: 2px 14px; flex-wrap: wrap; margin-top: 10px; font-size: 11.5px; color: var(--fg-3); }
+/* They are about mouse and keyboard. */
+@media (hover: none) {
+  .zc-hint { display: none; }
+}
+
+/* Slot colours; the dash is the second cue for colour-blind readers. */
+.k0 { color: var(--m0); }
+.k1 { color: var(--m1); }
+.k2 { color: var(--m2); }
+.k3 { color: var(--m3); }
+.k1 .ln, .zsw.k1 path { stroke-dasharray: 8 3; }
+.k2 .ln, .zsw.k2 path { stroke-dasharray: 3 3; }
+.k3 .ln, .zsw.k3 path { stroke-dasharray: 9 3 2 3; }
+.zsw { width: 22px; height: 8px; flex: none; }
+.zsw path { fill: none; stroke: currentColor; stroke-width: 2.4; }
+
+.zlg { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-top: 10px; }
+.zlg-c { flex: 1 1 280px; min-width: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.zchip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 26px; padding: 3px 10px 3px 8px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--surface-2); font-size: 12px; font-weight: 550; text-align: left; }
+.zchip:hover { border-color: var(--fg-3); }
+.zchip span { min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
+.zchip b { font-weight: 650; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zchip.off { background: none; border-style: dashed; }
+.zchip.off span { color: var(--fg-3); text-decoration: line-through; }
+.zchip.off .zsw { color: var(--fg-3); }
+.zchip[aria-disabled="true"] { cursor: default; }
+.zlg-n { flex-basis: 100%; font-size: 11.5px; color: var(--fg-3); }
+.zs-h .zsw { margin-right: -2px; }
+.plot.ovl { height: 176px; }
+
+.ztip { position: absolute; z-index: 4; display: grid; gap: 3px; min-width: 150px; max-width: min(260px, 100%); padding: 7px 10px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); font-size: 12px; line-height: 1.35; pointer-events: none; }
+.ztip > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ztip > span { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ztip em { font-style: normal; color: var(--fg-2); overflow-wrap: anywhere; }
+.ztip strong { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* On a dashboard card. */
+.zc.compact .plot { height: 58px; }
+.zc.compact .plot.ovl { height: 132px; }
+.zc.compact .zs { padding-top: 6px; }
+.zc.compact .zs + .zs { margin-top: 6px; }
+.zc.compact .zs-h { min-height: 20px; }
+.zc.compact .zs-h > b { font-size: 12px; }
+.zc.compact .zs-v b { font-size: 14px; }
+.zc.compact .zs-v i { font-size: 11.5px; }
+.zc.compact .zc-cap { margin-top: 8px; font-size: 11.5px; }

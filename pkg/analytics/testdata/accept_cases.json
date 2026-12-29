@@ -1,0 +1,71 @@
+{
+  "description": "Bodies that ParseBatch must accept although they are not in the canonical form. canonical is Batch.Encode of the decoded batch. Bodies are exact request bytes (UTF-8).",
+  "cases": [
+    {
+      "name": "game_version_omitted",
+      "note": "game_version is optional; omitted equals \"\"",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0}]}"
+    },
+    {
+      "name": "whitespace_and_key_order",
+      "note": "any key order and JSON whitespace",
+      "body": " \r\n\t{ \"events\" : [ { \"elapsed_ms\" : 0 , \"name\" : \"session.start\" , \"seq\" : 1 } ] , \"os_family\" : \"web\" , \"game_version\" : \"\" , \"session_id\" : \"00000000-0000-4000-8000-000000000000\" , \"v\" : 1 } \n",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0}]}"
+    },
+    {
+      "name": "empty_props",
+      "note": "{} equals omitted props",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0}]}"
+    },
+    {
+      "name": "seq_gaps",
+      "note": "seq must only increase; gaps are valid",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"a\",\"elapsed_ms\":0},{\"seq\":2,\"name\":\"b\",\"elapsed_ms\":0},{\"seq\":17,\"name\":\"session.start\",\"elapsed_ms\":0}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"a\",\"elapsed_ms\":0},{\"seq\":2,\"name\":\"b\",\"elapsed_ms\":0},{\"seq\":17,\"name\":\"session.start\",\"elapsed_ms\":0}]}"
+    },
+    {
+      "name": "prop_string_escaped_64_bytes",
+      "note": "length counts decoded UTF-8 bytes: 32 x U+00E4 = 64 bytes",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\\u00e4\"}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"ääääääääääääääääääääääääääääääää\"}}]}"
+    },
+    {
+      "name": "prop_string_emoji_64_bytes",
+      "note": "16 four-byte characters = 64 bytes (32 UTF-16 code units)",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}]}"
+    },
+    {
+      "name": "prop_string_surrogate_pair_escape",
+      "note": "a paired surrogate escape is one character",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"\\ud83d\\ude00\"}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"😀\"}}]}"
+    },
+    {
+      "name": "prop_number_forms",
+      "note": "prop numbers may use any JSON number syntax; canonical form is ECMAScript Number::toString",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"a\":1.0,\"b\":-0,\"c\":2.5e2,\"d\":1E-7,\"e\":1e21}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"a\":1,\"b\":0,\"c\":250,\"d\":1e-7,\"e\":1e+21}}]}"
+    },
+    {
+      "name": "prop_string_escapes",
+      "note": "only \" and \\ stay escaped in the canonical form",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"\\\"\\\\\\/\\u0041\"}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"s\":\"\\\"\\\\/A\"}}]}"
+    },
+    {
+      "name": "prop_number_beyond_2_pow_53",
+      "note": "prop numbers are binary64: rounded to the nearest double",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"n\":9007199254740993}}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0,\"props\":{\"n\":9007199254740992}}]}"
+    },
+    {
+      "name": "game_version_inner_space",
+      "note": "inner spaces are printable ASCII",
+      "body": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"1.0 beta\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0}]}",
+      "canonical": "{\"v\":1,\"session_id\":\"00000000-0000-4000-8000-000000000000\",\"game_version\":\"1.0 beta\",\"os_family\":\"web\",\"events\":[{\"seq\":1,\"name\":\"session.start\",\"elapsed_ms\":0}]}"
+    }
+  ]
+}

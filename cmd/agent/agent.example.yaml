@@ -1,0 +1,180 @@
+# zeroaggro-agent example configuration.
+# Copy to zeroaggro-agent.yaml and adjust. Unknown keys are rejected.
+
+# Preferred receiver (usually the cloud). Required.
+primary_url: https://zeroaggro.example.com
+primary_token: "replace-with-cloud-agent-token"
+
+# Optional secondary receiver (usually the home relay). The agent fails over
+# here when the primary is unreachable and probes the primary again every
+# recovery_probe_interval. fallback_token defaults to primary_token, but the
+# relay usually issues its own token.
+fallback_url: http://relay.lan:8080
+fallback_token: "replace-with-relay-agent-token"
+
+# Reported in the heartbeat and used as the prefix of default source IDs
+# (<host>/cpu, <host>/disk, ...). Defaults to the OS hostname. Set it when two
+# machines share a hostname: receivers bind each source ID to one agent.
+# hostname: home-server
+
+heartbeat_interval: 60s        # whole seconds, 1s..24h
+collect_interval: 60s          # 1s..24h
+recovery_probe_interval: 60s   # 1s..24h
+
+# On Linux inside a container (Docker, Podman, Kubernetes) with a CPU or
+# memory limit, cpu and memory measure against the container's cgroup limit
+# (v1 or v2) instead of the host: --cpus 0.5 fully used reads 100%, and
+# memory total is the --memory limit. Without a limit, and on a host, they
+# report host values. A cgroup v2 container run with --cgroupns=host sees
+# the host's cgroup root and reports host values.
+cpu:
+  enabled: true
+  # source_id: home-server/cpu
+  warn_percent: 85
+  critical_percent: 95
+
+memory:
+  enabled: true
+  warn_percent: 85
+  critical_percent: 95
+
+disk:
+  enabled: true
+  warn_percent: 80
+  critical_percent: 95
+  # Monitor only these mounts. Default: every local mount. Auto-discovery
+  # skips pseudo filesystems, network shares (nfs, cifs, mapped Windows
+  # drives), removable and optical drives, mount points that are files
+  # (Docker bind-mounts /etc/hosts, /etc/hostname and /etc/resolv.conf into
+  # a container), and bind mounts of a block device that is already
+  # monitored. On Windows it lists drive letters only; a volume mounted into
+  # a folder must be listed here. A listed path may be a file: it stands for
+  # the filesystem that holds it.
+  #
+  # A mount whose usage cannot be read turns the check into "could not
+  # check" (the disk snapshot is omitted rather than reported as all clear),
+  # and so does a listed mount that is missing. An auto-discovered mount that
+  # disappears from the mount table (unmounted, unplugged) simply resolves
+  # its issue. List a mount or share here to be told when it goes away.
+  #
+  # A mount whose read hangs (a stuck NFS share, a failing disk) is reported
+  # as "Disk <path> not responding" (warning, on its usage issue) without
+  # metrics, while the other mounts are reported normally. It is not read
+  # again until the hung read returns; at most one read per mount is pending.
+  # The collector waits up to 10s per round for a mount (less when the
+  # collect timeout is short).
+  #
+  # Quotas: on Windows the usage is the agent user's share when per-user
+  # disk quotas are on. On Linux (kernel 5.14+) the agent user's block
+  # quota is applied the same way when one is set below the filesystem size
+  # (root usually has none). XFS/ext4 project quotas are reported as the
+  # filesystem size for a directory with project inheritance, so listing
+  # that directory here monitors the project quota.
+  #
+  # Windows: an auto-discovered fixed drive whose volume cannot be read
+  # (BitLocker-locked, RAW, failing) omits the whole disk snapshot every
+  # round, so no disk issue updates. If such a drive stays locked on
+  # purpose, list the drives you want monitored here instead.
+  #
+  # Metrics are named disk_<slug>_usage_percent (and _used_bytes,
+  # _total_bytes). Simple paths keep a readable slug (/ -> root, /var/lib ->
+  # var_lib, C:\ -> c); any other path (/mnt/backup-1, /root, /Data, a
+  # Windows mount folder like C:\Data) gets a readable part plus a short hash
+  # of the path, e.g. mnt_backup_1__4cbb2ee7. The slug depends only on the
+  # path, so it never changes when other mounts come or go. Disk issues are
+  # keyed by path (disk:<path>). Upgrading from an agent before this rule
+  # renames the metrics of such mounts once (a new series starts); their
+  # issues are unaffected.
+  mounts:
+    - path: /
+    - path: /data
+      warn_percent: 70
+      critical_percent: 90
+  # Filesystem types auto-discovery should monitor although they are skipped
+  # by default (pseudo or network types, e.g. tmpfs or nfs4).
+  # include_fstypes: [tmpfs]
+
+# The clock check is always on. Every accepted request compares the system
+# clock with the receiver's server_time; receivers drop metric samples dated
+# more than 5 minutes in their future. While the clock is off by more than
+# that (beyond network delay), source <host>/clock reports the warning
+# clock:skew; the agent log shows the measured offset per receiver. Only
+# source_id can be set. This source counts toward the 256 source IDs an
+# agent may use.
+# clock:
+#   source_id: home-server/clock
+
+# Each folder check walks the whole tree every collect_interval, until
+# timeout, and follows the tree into other filesystems mounted below it.
+# Keep folders scoped (not / or a whole disk) and set max_depth and timeout
+# to what the tree needs.
+folders:
+  - name: backups
+    path: /data/backups
+    warn_bytes: 500000000000       # 500 GB
+    critical_bytes: 900000000000   # 900 GB
+    timeout: 30s
+    max_depth: 0                   # 0 = unlimited
+
+# Each local JSON target is fetched with a GET every collect_interval.
+# - Only loopback targets are allowed: a literal 127.0.0.0/8 or ::1 address
+#   (also the mapped ::ffff:127.x.y.z and zoned ::1%lo forms), or "localhost"
+#   (ASCII, without a trailing dot). Every address the host resolves
+#   to must be loopback, checked again at connect time, and the agent connects
+#   to that checked address. Other hosts need allow_non_loopback: true.
+# - The URL must not contain credentials (user:password@). Issue details and
+#   logs show it without query string or fragment, so a ?key= stays local.
+# - At most 500 metrics per target.
+# - Redirects are refused, HTTP_PROXY/HTTPS_PROXY are ignored, and the
+#   response may be at most 1 MiB (1048576 bytes); timeout covers the whole
+#   request including the body.
+# - Paths are dotted: object keys and decimal array indexes (worlds.0.tps).
+#   Values must be JSON numbers; strings, bools and null are errors.
+# - Any failure (unreachable, non-2xx status, too large, invalid JSON, a
+#   missing path or non-numeric value in any mapping) omits that target's
+#   snapshot and metrics for the round, so its open issues stay open.
+local_json:
+  - name: minecraft
+    url: http://127.0.0.1:8123/stats
+    timeout: 5s                    # max 30s
+    allow_non_loopback: false      # true allows any host (still no redirects or proxy)
+    metrics:
+      - name: players_online_count
+        path: players.online
+      # Thresholds are optional; a value at or above them raises an issue.
+      - name: tick_time_seconds
+        path: worlds.0.tick_time
+        warn: 0.05
+        critical: 0.1
+
+# Self-updates from the signed release feed. Every release is verified
+# against the signing keys built into the agent before it is installed, and
+# a new version that does not come up healthy within rollback_timeout is
+# rolled back. The whole block is optional; these are the defaults.
+update:
+  # auto:   install new minor and patch releases inside the window. A new
+  #         major version is only reported, never installed automatically.
+  #         auto installs only when the agent runs under systemd or as a
+  #         Windows service and not inside a container; anywhere else it
+  #         behaves like notify (update a container by pulling a new image).
+  # notify: only report available updates (in the heartbeat and the log).
+  # off:    do not check the feed at all.
+  mode: auto
+  # stable: release tags only. edge: every merge to main (for testing).
+  channel: stable
+  # Maintenance window for automatic installs: "[<days> ]HH:MM-HH:MM[ <tz>]".
+  # days: Mon..Sun, comma lists and ranges (Mon-Fri, Sat,Sun), default every
+  # day. 24-hour times; an end before the start wraps past midnight and
+  # belongs to the day it starts on (Fri 23:00-02:00 covers Saturday 01:00).
+  # tz: UTC, Local (default) or an IANA name such as Europe/Berlin (IANA
+  # names are case-sensitive); the window follows daylight saving time. Unset means any time. Releases
+  # marked as security fixes ignore the window.
+  # window: "Mon-Fri 02:00-04:00 Europe/Berlin"
+  check_interval: 6h        # 5m..168h
+  rollback_timeout: 5m      # 1m..30m
+  # Mirror of the signed feed; must be https without credentials, query or
+  # fragment. Signatures are checked the same way.
+  # feed_url: https://mirror.example.com/zeroaggro-feed/v1
+  # Where the updater keeps its state (absolute path). Default: a directory
+  # chosen per platform.
+  # state_dir: /var/lib/zeroaggro-agent/update

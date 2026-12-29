@@ -1,0 +1,41 @@
+{
+  "git_url": "https://git.finalfactory.de/FinalFactory/ZeroAggro.git",
+  "mirror_dir": "/var/lib/zeroaggro-signer/mirror.git",
+  "state_dir": "/var/lib/zeroaggro-signer/state",
+  "keys_dir": "/etc/zeroaggro-signer/keys",
+  "api_url": "https://git.finalfactory.de/api/v1",
+  "repo": "FinalFactory/ZeroAggro",
+  "web_url": "https://git.finalfactory.de/FinalFactory/ZeroAggro",
+  "feed_base_url": "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-feed/v1",
+  "edge_artifact_url": "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-edge/{version}/{file}",
+  "stable_artifact_url": "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-stable/{version}/{file}",
+  "components": ["agent", "relay"],
+  "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+  "images": [
+    {
+      "component": "relay",
+      "repository": "git.finalfactory.de/finalfactory/zeroaggro-relay",
+      "platforms": ["linux/amd64", "linux/arm64"]
+    },
+    {
+      "component": "cloud",
+      "repository": "git.finalfactory.de/private-org/zeroaggro-cloud",
+      "platforms": ["linux/amd64"]
+    }
+  ],
+  "tools": [
+    {
+      "component": "updater",
+      "platforms": ["linux/amd64", "linux/arm64"]
+    }
+  ],
+  "rebuild": {
+    "go_dir": "/opt/zeroaggro-toolchain/go1.27.5",
+    "go_version": "go1.27.5",
+    "node_dir": "/opt/zeroaggro-toolchain/node-v22.24.0",
+    "node_version": "v22.24.0",
+    "ui_user": "zeroaggro-uibuild"
+  },
+  "gitea_user": "zeroaggro-signer-reader",
+  "gitea_token_file": "/etc/zeroaggro-signer/gitea-token"
+}

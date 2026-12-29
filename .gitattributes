@@ -1,0 +1,6 @@
+# LF in every checkout: Docker reads the Dockerfiles, and a CRLF line ending
+# breaks a RUN line's backslash continuation and a heredoc.
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
+# The systemd unit and its drill scripts run on Linux.
+deploy/systemd/** text eol=lf

@@ -1,0 +1,3 @@
+# The fixtures are byte-exact (the official SDKs and third-party
+# clients pin against them): never convert line endings.
+* -text

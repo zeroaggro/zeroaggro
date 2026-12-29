@@ -1,0 +1,84 @@
+/* Design tokens, shared with docs/mockups/zeroaggro-dashboard.html (dark-first + light).
+   Status colours come in pairs: --ok/--crit/--warn/--info/--shared paint fills, tints, dots and icons; their
+   -text partner paints text, so small text reaches WCAG AA 4.5:1 on every surface and on its own tint.
+   --crit-solid and --shared-solid are fills that carry white text. (#132, #136, #138;
+   tests/tokenContrast.test.ts checks the ratios, tests/statusTextColor.test.ts the usage.) */
+/* ───────── Tokens ───────── */
+:root {
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", "Liberation Mono", monospace;
+  --r: 10px;
+  --r-sm: 7px;
+  --side-w: 248px;
+  --top-h: 52px;
+}
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0c0e;
+  --bg-side: #0d0e10;
+  --surface: #121416;
+  --surface-2: #171a1d;
+  --surface-3: #1f2327;
+  --line: rgba(255, 255, 255, .075);
+  --line-strong: rgba(255, 255, 255, .14);
+  --fg: #eceef0;
+  --fg-2: #a4abb2;
+  --fg-3: #868e95;
+  --crit: #f2625f;
+  --warn: #e3a63a;
+  --info: #6ba5f7;
+  --ok: #4bc88d;
+  --ok-text: var(--ok);
+  --crit-text: #f47875;
+  --warn-text: var(--warn);
+  --info-text: var(--info);
+  --shared-text: #b19df8;
+  --crit-solid: #c24e4c;
+  --shared-solid: #7957f3;
+  --shared: #a892f7;
+  --s-custom: #4d9bf2;
+  --s-system: #7a838b;
+  /* Series slots of the zoomable chart, 3:1 on every surface; status colours stay reserved for status. */
+  --m0: var(--s-custom);
+  --m1: #bb2299;
+  --m2: #2ba795;
+  --m3: #7744ee;
+  --grid: rgba(255, 255, 255, .06);
+  /* Analytics: the abandon outcome and the "other" share, quieter than pass and fail. */
+  --o-abandon: #555b61;
+  --shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f7f8;
+  --bg-side: #f1f2f4;
+  --surface: #ffffff;
+  --surface-2: #f6f7f8;
+  --surface-3: #eceef0;
+  --line: rgba(12, 16, 20, .09);
+  --line-strong: rgba(12, 16, 20, .18);
+  --fg: #14171a;
+  --fg-2: #525a62;
+  --fg-3: #5f676f;
+  --crit: #cf3a3a;
+  --warn: #a86400;
+  --info: #2468cf;
+  --ok: #168a58;
+  --ok-text: #0d6b42;
+  --crit-text: #a82929;
+  --warn-text: #854f00;
+  --info-text: #1f58b0;
+  --shared-text: #5836d1;
+  --crit-solid: var(--crit);
+  --shared-solid: var(--shared);
+  --shared: #6a4bd6;
+  --s-custom: #257de0;
+  --s-system: #69727a;
+  --m0: var(--s-custom);
+  --m1: #a3267d;
+  --m2: #149a86;
+  --m3: #6020c8;
+  --grid: rgba(12, 16, 20, .07);
+  --o-abandon: #b4b9be;
+  --shadow: 0 12px 32px rgba(20, 24, 28, .14), 0 2px 6px rgba(20, 24, 28, .08);
+}

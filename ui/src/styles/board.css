@@ -1,0 +1,104 @@
+/*
+ * The project board (approved mockup docs/mockups/zeroaggro-project-workspace.html, issue #278):
+ * what its cards and drawer add to the app board's cards (analytics.css, .an) and the workspace (.ws).
+ */
+.pb { outline: none; }
+.pb.ws:not(.drawer) { margin-top: 22px; }
+.pb .board .w2, .pb .board .sc.fleet { grid-column: span 1; }
+.pb .board.solo { grid-template-columns: minmax(0, 560px); }
+.pb .sc-lead { margin-top: 12px; }
+.pb .sc-lead b { color: var(--fg-2); font-weight: 600; }
+.pb .sc-none { margin-top: 12px; }
+.pb .sc-body > .zc { flex: 1; }
+.pb .sc-hero.txt { align-items: center; }
+.pb .sc-hero.txt b { font-size: 24px; letter-spacing: -.025em; }
+.pb .h-ic { width: 26px; height: 26px; flex: none; color: var(--fg-3); }
+.pb .h-ic.ok { color: var(--ok); }
+.pb .h-ic.warn { color: var(--warn); }
+.pb .h-ic.crit { color: var(--crit); }
+.pb .h-ic.pend { color: var(--info); }
+.pb .sc-strip.three .sc-c:last-child { grid-column: span 2; }
+.pb .sc-bars.dense { gap: 2px; }
+.pb .sc-bars.dense i { border-radius: 1.5px 1.5px 0 0; }
+.pb .sc-err { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--fg-2); }
+.pb .sc-err > .ic { align-self: center; color: var(--info); }
+.pb .sc-err.stale { font-size: 12px; color: var(--fg-3); }
+.pb .sc-miss { display: flex; align-items: baseline; gap: 4px 9px; flex-wrap: wrap; margin-top: 10px; padding: 8px 11px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--warn) 7%, transparent); font-size: 12.5px; color: var(--fg-2); }
+.pb .sc-miss > .ic { align-self: center; color: var(--warn); }
+.pb .sc-miss > span { flex: 1; min-width: 180px; }
+.pb .sc-miss b { color: var(--fg); font-weight: 600; }
+.pb .sc.lost .sc-ic { color: var(--warn); }
+.pb .sc.lost .sc-f { margin-top: auto; }
+.pb .sc.lost .sc-lead { margin-bottom: 14px; }
+.pb .bd-bar i.warn { background: var(--warn); }
+.pb .sc .bd-row { grid-template-columns: minmax(56px, 1.2fr) minmax(0, 1.8fr) auto 36px; }
+.pb .sc .bd-row.plain { grid-template-columns: minmax(56px, 1.2fr) minmax(0, 1.8fr) auto; }
+.pb .sc .stats .stat:last-child { grid-column: 1 / -1; }
+.pb .empty-acts { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.pb.ws .empty { padding: 34px 20px 32px; }
+
+/* All Clear above a board: the same calm, in one line */
+.clear.slim { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; text-align: left; padding: 12px 16px; border-radius: var(--r); }
+.clear.slim .clear-art { width: 40px; height: 40px; margin: 0; flex: none; }
+.clear.slim .clear-art .r1 { stroke-width: 9; }
+.clear.slim .clear-t { flex: 1; min-width: 220px; }
+.clear.slim h2 { font-size: 15px; letter-spacing: -.015em; }
+.clear.slim p { margin: 1px 0 0; max-width: none; font-size: 12.5px; }
+.clear.slim .clear-stats { margin: 0; gap: 4px 16px; }
+
+/* Fleet health: one square per device */
+.fl-dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.fl-d { --t: var(--ok); width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--t) 34%, transparent); background: color-mix(in srgb, var(--t) 12%, transparent); }
+.fl-d::after { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--t); }
+.fl-d.rl::after { border-radius: 2px; }
+.fl-d.warn { --t: var(--warn); }
+.fl-d.crit { --t: var(--crit); }
+.fl-d.pend { --t: var(--info); }
+.fl-d:hover { border-color: var(--fg-2); }
+.fl-bar { display: flex; gap: 2px; height: 6px; border-radius: 99px; overflow: hidden; }
+.fl-bar i { background: var(--ok); }
+.fl-bar i.warn { background: var(--warn); }
+.fl-bar i.crit { background: var(--crit); }
+.fl-bar i.pend { background: var(--info); }
+
+/* The drawer's series builder */
+.pb .procs.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pb .seg.wrap button:disabled { opacity: .5; cursor: not-allowed; }
+.pb .step-h label { font: inherit; }
+.srows { display: flex; flex-direction: column; gap: 8px; }
+.srow { display: grid; grid-template-columns: 26px minmax(0, 1fr) 28px; gap: 7px 8px; align-items: start; padding: 9px 8px 9px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.srow.one { grid-template-columns: minmax(0, 1fr); padding: 9px 10px; }
+.srow.one > span:empty { display: none; }
+.srow.gone { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.srow-n { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; font-size: 12px; font-weight: 650; color: var(--fg-2); }
+.srow-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+.srow-f .in { height: 32px; min-width: 0; }
+.srow-f .srow-l { grid-column: 1 / -1; }
+.srow .icon-btn { width: 28px; height: 28px; margin-top: 2px; }
+.srow-ax { grid-column: 2 / -1; display: flex; align-items: center; gap: 2px 6px; flex-wrap: wrap; font-size: 12px; color: var(--fg-2); }
+.srow.one .srow-ax { grid-column: 1 / -1; }
+.srow-ax b { font-weight: 600; color: var(--fg); }
+.srow-ax.ferr { color: var(--crit-text); }
+.srow.gone .srow-ax.ferr { color: var(--warn-text); }
+.srow-add { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.pb .proc { align-content: center; }
+.pb.drawer .dr-b > .pv { margin-top: -16px; }
+.pb.drawer .dr-err { flex: 1 1 100%; }
+
+@container sc (min-width: 400px) {
+  .pb .sc-strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pb .sc-strip.three .sc-c:last-child { grid-column: auto; }
+  .pb .sc .stats .stat:last-child { grid-column: auto; }
+  .pb .sc .stats { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+@media (min-width: 720px) {
+  .pb .board .w2 { grid-column: span 2; }
+}
+@media (min-width: 720px) and (max-width: 1099px) {
+  .pb .board .sc.fleet { grid-column: span 2; }
+}
+@media (max-width: 719px) {
+  .pb .procs.two { grid-template-columns: minmax(0, 1fr); }
+  .pb .bb-hint.fine { display: none; }
+  .pb .sc-acts .mv .ic { transform: rotate(90deg); }
+}

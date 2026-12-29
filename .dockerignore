@@ -1,0 +1,16 @@
+# Context of public/Dockerfile. The UI is built inside the image.
+ui/node_modules
+ui/dist
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.exe
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.age
+# Real configs can hold tokens (Telegram, IMAP, Home Assistant); the
+# examples are kept.
+**/relay.json
+**/*.local.json

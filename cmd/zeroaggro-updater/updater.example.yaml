@@ -1,0 +1,111 @@
+# zeroaggro-updater config (docs/host-updater.md). Strict YAML: unknown
+# fields are errors. The file holds ingest tokens: it must be owned by root
+# with no access for group or others; install it as
+# /etc/zeroaggro/updater.yaml, root:root 0600 (anything else is refused).
+
+# The manifest image to install: cloud or relay.
+component: cloud
+# The repository the host runs, with its registry host. A signed manifest
+# that names another repository is refused. Never a tag or a digest. For
+# the cloud that is <CLOUD_IMAGE_PREFIX>/zeroaggro-cloud; for the relay
+# git.finalfactory.de/finalfactory/zeroaggro-relay.
+repository: registry.example.com/zeroaggro/zeroaggro-cloud
+
+# auto (default), notify or off.
+mode: auto
+# stable (default) or edge.
+channel: stable
+# Automatic installs only in this window; security releases ignore it.
+# Empty means any time. At least 2 h (the timer runs hourly, plus up to
+# 15 min), and on the cloud outside the nightly backup (03:15-03:45 UTC).
+window: "Mon-Fri 04:00-06:00 UTC"
+# feed_url: https://... (default: the official feed)
+
+compose:
+  # The Compose project directory and the one service to update. The
+  # project's env file is always <project_dir>/.env.
+  project_dir: /opt/zeroaggro/deploy
+  # Every compose file of the project, in order. Each is passed as --file:
+  # on the two-VPS layout list compose.pair.yaml here too. A file with
+  # include: or extends.file is refused.
+  files:
+    - /opt/zeroaggro/deploy/compose.yaml
+  service: cloud
+  # The compose file the updater writes: it sets only the service's image
+  # (<repository>@<digest>) and comes after the files above, so it wins.
+  # Not inside state_dir; root's own, as is its directory. Before the
+  # first install create it as "services: {}" (root 0600), and name it
+  # last in COMPOSE_FILE in .env, so that a plain "docker compose" runs the
+  # installed image too:
+  #   COMPOSE_FILE=compose.yaml:/etc/zeroaggro/cloud-image.yaml
+  # The updater refuses to install otherwise (compose_plain_mismatch).
+  override_file: /etc/zeroaggro/cloud-image.yaml
+
+# The readiness endpoint on the container address: the cloud's /readyz
+# (fixed edge address), or the relay's /healthz.
+readiness_url: http://172.31.250.3:8080/readyz
+# The status this host's healthy service answers, required: "ok" on the
+# trial VPS and VPS 1 (the active cloud), "standby" on VPS 2 (the standby
+# cloud). Change it when the host's role changes (failover, failback): a
+# service that answers the other status is not updated (readiness_mismatch).
+readiness_status: ok
+
+# How long a new version has to become and stay healthy (1m..30m).
+rollback_timeout: 5m
+# Bound of the backup hook (1m..24h); the same as the backup unit's
+# TimeoutStartSec (deploy/host/zeroaggro-backup.service).
+backup_timeout: 2h
+
+# Run before every install, as an argv (no shell). argv[0] must be an
+# absolute path to a root-owned binary. ["/bin/true"] explicitly skips it.
+# The cloud starts the backup oneshot (deploy/host/zeroaggro-backup.service,
+# also on VPS 1): systemctl waits for it, a run of the nightly timer in
+# progress included, and fails when the backup fails, which stops the
+# install without blaming the release.
+backup_command: ["/usr/bin/systemctl", "start", "zeroaggro-backup"]
+
+# The cloud's database, for releases whose migrations the running version
+# cannot run on (docs/host-updater.md, "Rollback-unsafe releases"): the
+# updater stops the cloud, runs the backup hook, snapshots the database
+# (CREATE DATABASE <name>_pre_<version> TEMPLATE <name>) and swaps the
+# snapshot back in if the new version fails. The standby (VPS 2) needs it
+# too: it installs such releases without a snapshot, once the replicated
+# database names show that the primary did. Without this section such a
+# release is only reported (rollback_unsafe_unconfigured).
+# The disk under Postgres needs the database's size, a quarter more and
+# 1 GiB free (no_disk_space otherwise).
+database:
+  # The Compose service of Postgres; psql runs in it as user over the
+  # container's local socket.
+  service: postgres
+  name: zeroaggro
+  user: postgres
+  # Bounds the copy (1m to 2h); a copy cut off is ended in the server.
+  # Count it in the unit's TimeoutStopSec (2 x rollback_timeout +
+  # snapshot_timeout + 30 min).
+  # snapshot_timeout: 15m
+
+# Reporting to the cloud like an agent (docs/host-updater.md, "Reporting").
+# Required; "report: {disabled: true}" turns it off explicitly.
+report:
+  # The cloud's ingest host, and the token of an agent created for this
+  # updater in the dashboard (its own agent, not the host agent's).
+  primary_url: https://in.zeroaggro.com
+  primary_token: REPLACE-WITH-UPDATER-AGENT-TOKEN
+  # Optional: the home relay, which gets the report while the cloud is
+  # down (a failed cloud update included), with the updater's relay token.
+  # https only (plain http only to a loopback host).
+  # fallback_url: https://relay.example.net:8443
+  # fallback_token: REPLACE-WITH-RELAY-TOKEN
+  # hostname: vps1   (default: the OS hostname; the source is
+  #                   <hostname>/updater-cloud). Unique per project: a
+  #                   second updater with the same hostname has its
+  #                   reports refused, so its Dead-Man's-Switch never arms.
+  # The heartbeat interval it reports (2h..; default 2h): the
+  # Dead-Man's-Switch opens after 3 intervals without a report. With the
+  # shipped hourly timer and its 4 h run bound, reports are at most
+  # 5 h 15 min apart, hence the 2 h minimum.
+  # interval: 2h
+
+# state_dir: /var/lib/zeroaggro-updater (the default)
+# docker: /usr/bin/docker (the default)

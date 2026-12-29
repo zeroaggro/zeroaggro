@@ -1,0 +1,79 @@
+# zeroaggro-relay as a systemd service, with self-updates
+# (docs/relay-operations.md, "Self-update"). Not for the Docker image: there
+# the host updater replaces the image.
+#
+# Layout:
+#   /opt/zeroaggro-relay/zeroaggro-relay   the binary; the directory belongs to
+#                                          zeroaggro-relay, which swaps the binary
+#                                          there (and keeps zeroaggro-relay.prev)
+#   /etc/zeroaggro-relay/relay.json        0640 root:zeroaggro-relay, read-only,
+#                                          with "db_path": "/var/lib/zeroaggro-relay/relay.db"
+#   /var/lib/zeroaggro-relay               the database, and update/ with the update
+#                                          state and backups (StateDirectory=, 0700)
+#
+# Install: sudo install -m 0644 zeroaggro-relay.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now zeroaggro-relay
+
+[Unit]
+Description=ZeroAggro relay
+Documentation=https://zeroaggro.com
+Wants=network-online.target
+After=network-online.target
+# The self-update needs room for its rollback: a new version gets 3 starts
+# plus the guard's rollback start (4), and updates themselves restart the
+# relay. Keep the limit well above that.
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+Type=simple
+User=zeroaggro-relay
+Group=zeroaggro-relay
+# Declares that systemd restarts the relay after exit code 42; without it
+# auto updates only notify (selfupdate.Supervised).
+Environment=ZEROAGGRO_SUPERVISED=systemd
+# The previous binary decides whether a new version that keeps failing to
+# start gets another start, and restores itself otherwise. "-": .prev is
+# missing until the first update; the guard always exits 0 anyway.
+ExecStartPre=-/opt/zeroaggro-relay/zeroaggro-relay.prev -update-guard -config /etc/zeroaggro-relay/relay.json
+ExecStart=/opt/zeroaggro-relay/zeroaggro-relay -config /etc/zeroaggro-relay/relay.json
+# Exit 42 asks for a restart (after an update or a rollback).
+Restart=on-failure
+RestartForceExitStatus=42
+RestartSec=5s
+# Longer than the relay's 15 s drain.
+TimeoutStopSec=60s
+
+StateDirectory=zeroaggro-relay
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening. The relay writes only its binary directory and its state
+# directory. A listen_addr below port 1024 also needs
+# AmbientCapabilities=CAP_NET_BIND_SERVICE and the same CapabilityBoundingSet=.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/zeroaggro-relay
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

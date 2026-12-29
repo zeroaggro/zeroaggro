@@ -1,0 +1,178 @@
+{{define "mail" -}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<title>{{.Title}}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (max-width: 480px) {
+  .za-outer { padding: 18px 10px 28px !important; }
+  .za-pad { padding-left: 20px !important; padding-right: 20px !important; }
+  .za-h1 { font-size: 20px !important; line-height: 26px !important; }
+  .za-btn-t { width: 100% !important; }
+  .za-btn-a { display: block !important; }
+  .za-k { width: 84px !important; }
+}
+@media (prefers-color-scheme: dark) {
+  .za-bg { background-color: #0b0c0e !important; }
+  .za-card { background-color: #121416 !important; border-color: #262a2f !important; }
+  .za-ink { color: #eceef0 !important; }
+  .za-text { color: #a4abb2 !important; }
+  .za-muted { color: #868e95 !important; }
+  .za-line { border-color: #262a2f !important; }
+  .za-box { background-color: #171a1d !important; border-color: #262a2f !important; }
+  .za-rule { background-color: #6e7781 !important; }
+  .za-rule-warn { background-color: #e3a63a !important; }
+  .za-ring { border-color: #868e95 !important; }
+  .za-dot { background-color: #4bc88d !important; }
+  .za-btn { background-color: #0f7347 !important; border-color: #0f7347 !important; }
+  .za-btn-a { color: #ffffff !important; }
+  .za-btn-q { background-color: #121416 !important; border-color: #6e7781 !important; }
+  .za-strip-crit { background-color: #241415 !important; border-color: #40201f !important; }
+  .za-strip-warn { background-color: #231b0e !important; border-color: #3d2f15 !important; }
+  .za-strip-info { background-color: #111b29 !important; border-color: #1d2d44 !important; }
+  .za-strip-ok { background-color: #10221a !important; border-color: #1c3a2c !important; }
+  .za-strip-neutral { background-color: #171a1d !important; border-color: #262a2f !important; }
+  .za-st-crit { color: #f47875 !important; }
+  .za-st-warn { color: #e3a63a !important; }
+  .za-st-info { color: #6ba5f7 !important; }
+  .za-st-ok { color: #4bc88d !important; }
+  .za-st-neutral { color: #a4abb2 !important; }
+  .za-bar-crit { background-color: #f2625f !important; }
+  .za-bar-warn { background-color: #e3a63a !important; }
+  .za-bar-info { background-color: #6ba5f7 !important; }
+  .za-bar-ok { background-color: #4bc88d !important; }
+  .za-bar-neutral { background-color: #868e95 !important; }
+}
+</style>
+</head>
+<body class="za-bg" style="margin:0;padding:0;background-color:%BG%;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:%BG%;opacity:0;">{{.Preheader}}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="za-bg" width="100%" bgcolor="%BG%" style="background-color:%BG%;"><tr>
+<td class="za-outer" align="center" style="padding:28px 20px 36px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;">
+<tr><td align="left" style="padding:0 2px 18px;">{{template "brand"}}</td></tr>
+<tr><td class="za-card" align="left" bgcolor="%CARD%" style="background-color:%CARD%;border:1px solid %LINE%;border-radius:12px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+{{- with .Strip}}
+{{template "strip" .}}
+{{- end}}
+<tr><td class="za-pad" align="left" style="padding:{{if .Strip}}26px{{else}}30px{{end}} 32px 32px;">
+{{- range .Blocks}}
+{{template "block" .}}
+{{- end}}
+</td></tr></table>
+</td></tr>
+<tr><td class="za-muted" align="left" style="padding:18px 2px 0;font-family:%FONT%;font-size:12px;line-height:19px;color:%MUTED%;">
+{{- range $i, $line := .Footer}}{{if $i}}<br>{{end}}{{range $line}}{{template "footspan" .}}{{end}}{{end -}}
+</td></tr>
+</table></td></tr></table>
+</body>
+</html>
+{{end}}
+
+{{define "brand" -}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="middle" style="padding:0 11px 0 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="za-ring" width="12" height="20" align="center" valign="middle" style="width:12px;height:20px;border:3px solid %SLATE%;border-radius:9px;font-size:0;line-height:0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td class="za-dot" width="6" height="6" bgcolor="%OK%" style="width:6px;height:6px;background-color:%OK%;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td></tr></table>
+</td></tr></table>
+</td>
+<td class="za-ink" valign="middle" style="font-family:%FONT%;font-size:20px;line-height:26px;color:%INK%;font-weight:700;letter-spacing:-0.3px;"><span class="za-text" style="font-weight:400;color:%TEXT%;">Zero</span>Aggro</td>
+</tr></table>
+{{- end}}
+
+{{define "strip" -}}
+<tr><td class="za-strip-{{.Tone}} za-pad" align="left" bgcolor="{{.Pal.Tint}}" style="padding:12px 32px;background-color:{{.Pal.Tint}};border-bottom:1px solid {{.Pal.Edge}};border-radius:11px 11px 0 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="top"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="{{.Pal.Solid}}" style="padding:3px 8px;background-color:{{.Pal.Solid}};border-radius:5px;font-family:%FONT%;font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.7px;color:#ffffff;white-space:nowrap;">{{.Pill}}</td></tr></table></td>
+<td class="za-st-{{.Tone}}" valign="top" style="padding:1px 0 1px 10px;font-family:%FONT%;font-size:14px;line-height:20px;color:{{.Pal.Text}};"><b style="font-weight:600;">{{.Lead}}</b>{{with .Tail}} {{.}}{{end}}</td>
+</tr></table></td></tr>
+{{- end}}
+
+{{define "block" -}}
+{{- if eq .Kind "kicker" -}}
+<p class="za-muted" style="margin:0 0 10px;font-family:%MONO%;font-size:12px;line-height:18px;letter-spacing:0.4px;color:%MUTED%;">{{.Text}}</p>
+{{- else if eq .Kind "heading" -}}
+<h1 class="za-ink za-h1" style="margin:0;font-family:%FONT%;font-size:22px;line-height:29px;color:%INK%;font-weight:600;letter-spacing:-0.3px;">{{.Text}}</h1>
+{{- else if eq .Kind "para" -}}
+<p class="za-text" style="margin:{{.Top}}px 0 0;font-family:%FONT%;font-size:15px;line-height:24px;color:%TEXT%;">{{range .Spans}}{{template "span" .}}{{end}}</p>
+{{- else if eq .Kind "small" -}}
+<p class="za-muted" style="margin:{{.Top}}px 0 0;font-family:%FONT%;font-size:13px;line-height:20px;color:%MUTED%;">{{range .Spans}}{{template "span" .}}{{end}}</p>
+{{- else if eq .Kind "button" -}}
+{{- with .URL -}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="za-btn-t" style="margin:22px 0 0;"><tr>
+{{- if $.Quiet}}
+<td class="za-btn-q" align="center" bgcolor="%CARD%" style="background-color:%CARD%;border-radius:8px;border:1px solid %SLATE%;mso-padding-alt:13px 22px;"><a class="za-ink" href="{{.}}" style="display:inline-block;padding:13px 22px;font-family:%FONT%;font-size:15px;line-height:20px;font-weight:600;color:%INK%;text-decoration:none;border-radius:8px;">{{$.Text}}</a></td>
+{{- else}}
+<td class="za-btn" align="center" bgcolor="%BTN%" style="background-color:%BTN%;border-radius:8px;border:1px solid %BTN%;mso-padding-alt:13px 22px;"><a class="za-btn-a" href="{{.}}" style="display:inline-block;padding:13px 22px;font-family:%FONT%;font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">{{$.Text}}</a></td>
+{{- end}}
+</tr></table>
+{{- end -}}
+{{- else if eq .Kind "box" -}}
+{{- with .Spans}}
+<p class="za-muted" style="margin:{{$.Top}}px 0 0;font-family:%FONT%;font-size:13px;line-height:20px;color:%MUTED%;">{{range .}}{{template "span" .}}{{end}}</p>
+{{- end}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:8px 0 0;"><tr><td class="za-box za-ink" align="left" bgcolor="%BOX%" style="padding:10px 12px;background-color:%BOX%;border:1px solid %LINE%;border-radius:8px;font-family:%MONO%;font-size:12.5px;line-height:19px;color:%INK%;word-break:break-all;">
+{{- if .URL}}<a class="za-ink" href="{{.URL}}" style="color:%INK%;text-decoration:none;">{{.Text}}</a>{{else}}{{.Text}}{{end -}}
+</td></tr></table>
+{{- else if eq .Kind "facts" -}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:{{.Top}}px 0 0;">
+{{- range .Rows}}
+<tr><td class="za-muted za-line za-k" width="104" align="left" valign="top" style="width:104px;padding:9px 12px 9px 0;border-top:1px solid %LINE%;{{if .Last}}border-bottom:1px solid %LINE%;{{end}}font-family:%FONT%;font-size:13px;line-height:20px;color:%MUTED%;">{{.Label}}</td><td class="za-ink za-line" align="left" valign="top" style="padding:9px 0;border-top:1px solid %LINE%;{{if .Last}}border-bottom:1px solid %LINE%;{{end}}font-family:%FONT%;font-size:14px;line-height:20px;color:%INK%;word-break:break-word;">{{range .Value}}{{template "span" .}}{{end}}</td></tr>
+{{- end}}
+</table>
+{{- else if eq .Kind "note" -}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:24px 0 0;"><tr>
+{{- if .Warn}}
+<td class="za-rule-warn" width="3" bgcolor="%WARNBAR%" style="width:3px;background-color:%WARNBAR%;font-size:0;line-height:0;">&nbsp;</td>
+{{- else}}
+<td class="za-rule" width="3" bgcolor="%SLATE%" style="width:3px;background-color:%SLATE%;font-size:0;line-height:0;">&nbsp;</td>
+{{- end}}
+<td class="za-box za-text" align="left" bgcolor="%BOX%" style="padding:12px 14px;background-color:%BOX%;border-radius:0 8px 8px 0;font-family:%FONT%;font-size:14px;line-height:22px;color:%TEXT%;">{{range .Spans}}{{template "span" .}}{{end}}</td></tr></table>
+{{- else if eq .Kind "rule" -}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:24px 0 0;"><tr><td class="za-line" style="border-top:1px solid %LINE%;font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table>
+{{- else if eq .Kind "issue" -}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>
+<td class="za-bar-{{.Tone}}" width="3" bgcolor="{{.Pal.Bar}}" style="width:3px;background-color:{{.Pal.Bar}};border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
+<td align="left" style="padding:1px 0 2px 14px;">
+<h1 class="za-ink za-h1" style="margin:0;font-family:%FONT%;font-size:20px;line-height:26px;color:%INK%;font-weight:600;letter-spacing:-0.2px;">{{.Text}}</h1>
+{{- with .Lines}}
+<p class="za-text" style="margin:6px 0 0;font-family:%FONT%;font-size:15px;line-height:23px;color:%TEXT%;">{{range $i, $l := .}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p>
+{{- end}}
+</td></tr></table>
+{{- end -}}
+{{- end}}
+
+{{define "span" -}}
+{{- if .URL -}}
+<a class="za-ink" href="{{.URL}}" style="color:%INK%;text-decoration:underline;">{{template "spantext" .}}</a>
+{{- else -}}
+{{template "spantext" .}}
+{{- end -}}
+{{- end}}
+
+{{define "footspan" -}}
+{{- if .URL -}}
+<a class="za-muted" href="{{.URL}}" style="color:%MUTED%;text-decoration:underline;">{{.Text}}</a>
+{{- else -}}
+{{.Text}}
+{{- end -}}
+{{- end}}
+
+{{define "spantext" -}}
+{{- if eq .Style "bold" -}}
+<b class="za-ink" style="font-weight:600;color:%INK%;">{{.Text}}</b>
+{{- else if eq .Style "mono" -}}
+<span style="font-family:%MONO%;font-size:13px;">{{.Text}}</span>
+{{- else if eq .Style "chip" -}}
+<span class="za-box za-text" style="display:inline-block;padding:1px 6px;margin:0 4px 0 0;background-color:%BOX%;border:1px solid %LINE%;border-radius:5px;font-family:%MONO%;font-size:12px;line-height:17px;color:%TEXT%;">{{.Text}}</span>
+{{- else -}}
+{{.Text}}
+{{- end -}}
+{{- end}}

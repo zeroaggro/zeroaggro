@@ -1,0 +1,177 @@
+{
+  "listen_addr": "0.0.0.0:8080",
+  "db_path": "/var/lib/zeroaggro/relay.db",
+  "project_id": "home",
+  "project_name": "Home",
+  "admin_token_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "homepage_token": "change-me-homepage-token",
+  "secure_cookies": false,
+  "agents": [
+    {
+      "id": "nas-01",
+      "name": "NAS",
+      "token_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "dms_route_tags": ["ops"]
+    }
+  ],
+  "disabled_sources": [],
+  "telegram": {
+    "bot_token": "123456:replace-with-the-botfather-token",
+    "default_chat_id": -1001234567890,
+    "routes": { "ops": -1009876543210 },
+    "refresh_interval_sec": 900
+  },
+  "sinks": [
+    {
+      "id": "nas-hook",
+      "type": "webhook",
+      "name": "NAS automation",
+      "route_tags": ["ops"],
+      "min_severity": "warn",
+      "webhook": {
+        "url": "https://automation.home.arpa:8443/zeroaggro",
+        "secret_file": "/etc/zeroaggro/webhook-secret",
+        "ca_file": "/etc/zeroaggro/home-ca.pem"
+      }
+    },
+    {
+      "id": "ops-mail",
+      "type": "email",
+      "name": "Ops mail",
+      "min_severity": "critical",
+      "email": {
+        "to": ["ops@example.org"],
+        "smtp": {
+          "host": "smtp.home.arpa",
+          "port": 587,
+          "tls": "starttls",
+          "username": "relay",
+          "password_file": "/etc/zeroaggro/smtp-password",
+          "from": "ZeroAggro Relay <relay@example.org>"
+        }
+      }
+    },
+    {
+      "id": "family",
+      "type": "telegram",
+      "name": "Family chat",
+      "route_tags": ["home"],
+      "min_severity": "critical",
+      "telegram": {
+        "bot_token_file": "/etc/zeroaggro/telegram-bot-token",
+        "chat_id": -1005555555555
+      }
+    },
+    {
+      "id": "phones",
+      "type": "ntfy",
+      "name": "Phones (ntfy on the NAS)",
+      "min_severity": "warn",
+      "ntfy": {
+        "server_url": "http://nas.home.arpa:8090",
+        "topic": "zeroaggro-home"
+      }
+    },
+    {
+      "id": "ha",
+      "type": "home_assistant",
+      "name": "Home Assistant notifications",
+      "route_tags": ["home"],
+      "home_assistant": {
+        "collector": "home",
+        "notify_service": "notify.mobile_app_pixel_8"
+      }
+    }
+  ],
+  "retention": { "resolved_days": 7, "metrics_hours": 48 },
+  "dms": { "check_interval_sec": 15 },
+  "update_feed": { "check_interval_sec": 3600 },
+  "update": {
+    "mode": "auto",
+    "channel": "stable",
+    "window": "02:00-04:00 Europe/Berlin",
+    "check_interval_sec": 21600,
+    "rollback_timeout_sec": 300
+  },
+  "collectors": [
+    {
+      "id": "mail",
+      "name": "Mailbox",
+      "interval_sec": 300,
+      "route_tags": ["ops"],
+      "imap": {
+        "host": "imap.example.org",
+        "tls": "implicit",
+        "username": "alerts@example.org",
+        "password_file": "/etc/zeroaggro/imap-password",
+        "folders": ["INBOX"],
+        "lookback_hours": 72,
+        "rules": [
+          {
+            "name": "backup-failed",
+            "from_regex": "^backup@nas\\.example\\.org$",
+            "subject_regex": "^Backup (?P<job>\\S+) failed",
+            "severity": "critical",
+            "title": "Backup {job} failed",
+            "stable_key": "backup:{job}"
+          },
+          {
+            "name": "backup-ok",
+            "action": "resolve",
+            "from_regex": "^backup@nas\\.example\\.org$",
+            "subject_regex": "^Backup (?P<job>\\S+) (OK|succeeded)",
+            "stable_key": "backup:{job}"
+          },
+          {
+            "name": "abuse",
+            "subject_regex": "(?i)abuse (report|notice)",
+            "severity": "warn",
+            "title": "Abuse notice from {from}",
+            "stable_key": "abuse:{from}",
+            "ttl_hours": 72
+          }
+        ]
+      }
+    },
+    {
+      "id": "home",
+      "name": "Home Assistant",
+      "interval_sec": 120,
+      "route_tags": ["home"],
+      "home_assistant": {
+        "url": "https://ha.home.arpa:8123",
+        "token_file": "/etc/zeroaggro/ha-token",
+        "presets": {
+          "unavailable": { "for_sec": 900, "exclude": { "domain": ["button", "scene"] } },
+          "low_battery": { "below": 15 },
+          "repairs": {},
+          "updates": { "severity": "info" }
+        },
+        "rules": [
+          {
+            "name": "water-leak",
+            "select": { "domain": ["binary_sensor"], "device_class": ["moisture"] },
+            "condition": { "states": ["on"] },
+            "severity": "critical",
+            "title": "Water leak: {name}",
+            "route_tags": ["ops"]
+          },
+          {
+            "name": "freezer-warm",
+            "select": { "entity_id": ["sensor.freezer_*_temperature"] },
+            "condition": { "above": -10, "for_sec": 600 },
+            "severity": "warn",
+            "title": "Freezer too warm: {name}"
+          },
+          {
+            "name": "server-room-offline",
+            "select": { "area": ["Server room"], "domain": ["switch", "sensor"] },
+            "condition": { "states": ["unavailable"], "for_sec": 300 },
+            "severity": "critical",
+            "title": "Server room device offline: {name} ({area})"
+          }
+        ]
+      }
+    }
+  ]
+}

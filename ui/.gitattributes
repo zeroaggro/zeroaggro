@@ -1,0 +1,4 @@
+# LF in every checkout: with core.autocrlf=true on Windows, a CRLF shebang line in scripts/*.mjs
+# breaks Vite/Vitest parsing ("Invalid or unexpected token").
+* text=auto eol=lf
+*.svg text eol=lf

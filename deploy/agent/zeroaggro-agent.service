@@ -1,0 +1,75 @@
+# zeroaggro-agent as a systemd service, with self-updates (docs/agent-operations.md).
+#
+# Layout (decision D1):
+#   /opt/zeroaggro-agent/zeroaggro-agent   the binary; the directory belongs to
+#                                          zeroaggro-agent, which swaps the binary
+#                                          there (and keeps zeroaggro-agent.prev)
+#   /etc/zeroaggro-agent/agent.yaml        0640 root:zeroaggro-agent, read-only
+#   /var/lib/zeroaggro-agent               update state (StateDirectory=, 0700)
+#
+# Install: sudo install -m 0644 zeroaggro-agent.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now zeroaggro-agent
+
+[Unit]
+Description=ZeroAggro agent
+Documentation=https://zeroaggro.com
+Wants=network-online.target
+After=network-online.target
+# The self-update needs room for its rollback: a new version gets 3 starts
+# plus the guard's rollback start (4), and updates themselves restart the
+# agent. Keep the limit well above that.
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+Type=simple
+User=zeroaggro-agent
+Group=zeroaggro-agent
+# Declares that systemd restarts the agent after exit code 42; without it
+# auto updates only notify (selfupdate.Supervised).
+Environment=ZEROAGGRO_SUPERVISED=systemd
+# The previous binary decides whether a new version that keeps failing to
+# start gets another start, and restores itself otherwise. "-": .prev is
+# missing until the first update; the guard always exits 0 anyway.
+ExecStartPre=-/opt/zeroaggro-agent/zeroaggro-agent.prev -update-guard -config /etc/zeroaggro-agent/agent.yaml
+ExecStart=/opt/zeroaggro-agent/zeroaggro-agent -config /etc/zeroaggro-agent/agent.yaml
+# Exit 42 asks for a restart (after an update or a rollback).
+Restart=on-failure
+RestartForceExitStatus=42
+RestartSec=5s
+TimeoutStopSec=60s
+
+StateDirectory=zeroaggro-agent
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening. The agent reads the whole filesystem (disk usage, mounts,
+# cgroups, configured folders) and writes only its binary directory and its
+# state directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/zeroaggro-agent
+# read-only, not yes: the disk collector must still statfs mounts under /home.
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

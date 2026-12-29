@@ -1,0 +1,71 @@
+/* Project lifecycle (approved mockup docs/mockups/zeroaggro-projects.html, #249): the switcher's
+ * New project entry, the create dialog, the settings card, Get started and the waiting poll. */
+.menu-q { margin-left: auto; font-size: 11.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.menu-q.full { color: var(--warn-text); }
+.proj-btn.blank { border-style: dashed; border-color: var(--line-strong); background: none; }
+.proj-btn.blank:hover { background: var(--surface); }
+.proj-btn.blank .proj-av { background: none; border: 1px dashed var(--line-strong); }
+.proj-sub { font-size: 11.5px; color: var(--fg-3); }
+
+/* New project dialog */
+.modal.calm h2 .ic { color: var(--fg-2); }
+.iso { display: grid; gap: 8px; }
+.iso > span { font-size: 12px; color: var(--fg-2); }
+.iso .export-what { margin-top: 0; }
+.own { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--fg-3); line-height: 1.45; }
+.own b { color: var(--fg-2); font-weight: 600; }
+.pips { display: inline-flex; gap: 3px; flex: none; }
+.pips i { width: 14px; height: 5px; border-radius: 99px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pips i.on { background: var(--s-system); box-shadow: none; }
+.pips.full i.on { background: var(--warn); }
+
+/* Team & Settings on the cloud */
+.team { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.team-col { display: grid; gap: 12px; min-width: 0; }
+.team > .card.danger { grid-column: 1 / -1; }
+.ps-l { display: block; font-size: 12px; color: var(--fg-2); margin-bottom: 5px; }
+.ps-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ps-form .inp { flex: 1 1 180px; min-width: 0; height: 34px; }
+.ps-form .inp.err { border-color: var(--crit); }
+.ps-form .btn { height: 34px; }
+.ps-ro { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 11px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.ps-ro .ic { color: var(--fg-3); flex: none; }
+.ps-help { margin-top: 6px; }
+.qgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.q { padding: 9px 11px 11px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); min-width: 0; }
+.q-l { display: block; font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-v { display: block; margin-top: 1px; font-size: 12.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.q-v b { font-size: 16px; font-weight: 650; letter-spacing: -.01em; color: var(--fg); }
+.q.full .q-v b { color: var(--warn-text); }
+.q-note { margin-top: 8px; }
+.kv2 { align-items: baseline; }
+.kv2.plan { margin-top: 12px; }
+.kv2 dd > .btn { margin-left: auto; }
+.badge.plain { padding-left: 7px; }
+
+/* Analytics: waiting for the first event */
+.poll { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; font-size: 12px; color: var(--fg-2); }
+.poll b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.poll .btn { margin-left: auto; }
+.lbl-s { font-size: 11.5px; color: var(--fg-3); margin-bottom: -6px; }
+
+.toast b { font-weight: 600; overflow-wrap: anywhere; }
+
+@media (max-width: 1099px) {
+  .proj-btn.blank { padding: 3px; }
+}
+@media (max-width: 899px) {
+  .team { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) {
+  .poll .btn, .kv2 dd > .btn { margin-left: 0; }
+  /* Above the tab bar. */
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 559px) {
+  .del-list li { grid-template-columns: 22px minmax(0, 1fr); }
+  .del-list li .r { grid-column: 2; white-space: normal; }
+  .qgrid { grid-template-columns: minmax(0, 1fr); }
+  .q { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; }
+  .q .meter { grid-column: 1 / -1; }
+}

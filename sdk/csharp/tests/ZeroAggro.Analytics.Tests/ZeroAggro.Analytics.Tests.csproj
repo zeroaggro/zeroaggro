@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <!-- Run the suite against the other build of the SDK with -p:SdkFramework=netstandard2.0 -->
+    <SdkFramework Condition="'$(SdkFramework)' == ''">net8.0</SdkFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ZeroAggro.Analytics/ZeroAggro.Analytics.csproj"
+                      SetTargetFramework="TargetFramework=$(SdkFramework)" />
+  </ItemGroup>
+
+  <!-- The contract's own golden fixtures, never a copy of them. -->
+  <ItemGroup>
+    <None Include="../../../../pkg/analytics/testdata/*.json" LinkBase="testdata" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

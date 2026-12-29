@@ -1,0 +1,2 @@
+# The root .gitignore ignores .env.*; this one only selects fixture mode for `npm run dev` (no secrets).
+!.env.development
