@@ -384,13 +384,27 @@ func ArtifactFileName(component, version, goos, goarch string) string {
 // signs it with every key, verifies the envelope like a client holding
 // prev would, and stores it as the channel's new state.
 func (s *Signer) signAndStore(m update.Manifest, prev *channelState, privs []ed25519.PrivateKey, pubs []update.PublicKey) ([]byte, error) {
+	env, st, err := s.seal(m, prev, privs, pubs)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveState(m.Channel, st); err != nil {
+		return nil, err
+	}
+	s.log.Info("signed", "channel", m.Channel, "serial", st.Manifest.Serial, "version", m.Version, "keys", len(privs))
+	return env, nil
+}
+
+// seal is signAndStore without the storing: it returns the envelope and the
+// channel state that follows from it.
+func (s *Signer) seal(m update.Manifest, prev *channelState, privs []ed25519.PrivateKey, pubs []update.PublicKey) ([]byte, channelState, error) {
 	now := s.now().UTC().Truncate(time.Second)
 	serial := uint64(now.Unix())
 	var prevVerify update.State
 	if prev != nil {
 		prevVerify = prev.Verify
 		if now.Before(prev.Manifest.IssuedAt) {
-			return nil, fmt.Errorf("release: the signer's clock (%s) is behind the last signed manifest (%s)",
+			return nil, channelState{}, fmt.Errorf("release: the signer's clock (%s) is behind the last signed manifest (%s)",
 				now.Format(time.RFC3339), prev.Manifest.IssuedAt.Format(time.RFC3339))
 		}
 		if serial <= prev.Manifest.Serial {
@@ -402,15 +416,11 @@ func (s *Signer) signAndStore(m update.Manifest, prev *channelState, privs []ed2
 	m.ExpiresAt = now.Add(manifestTTL)
 	env, err := update.Sign(m, privs...)
 	if err != nil {
-		return nil, err
+		return nil, channelState{}, err
 	}
 	signed, vs, err := update.Verify(env, m.Channel, pubs, prevVerify, now)
 	if err != nil {
-		return nil, fmt.Errorf("release: self-verification failed: %w", err)
+		return nil, channelState{}, fmt.Errorf("release: self-verification failed: %w", err)
 	}
-	if err := s.saveState(m.Channel, channelState{Manifest: signed, Verify: vs}); err != nil {
-		return nil, err
-	}
-	s.log.Info("signed", "channel", m.Channel, "serial", m.Serial, "version", m.Version, "keys", len(privs))
-	return env, nil
+	return env, channelState{Manifest: signed, Verify: vs}, nil
 }

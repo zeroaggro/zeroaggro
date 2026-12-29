@@ -199,11 +199,8 @@ func (c Config) validate() error {
 	for _, t := range []struct{ name, tmpl string }{
 		{"edge_artifact_url", c.EdgeArtifactURL}, {"stable_artifact_url", c.StableArtifactURL},
 	} {
-		if !strings.Contains(t.tmpl, "{version}") || !strings.Contains(t.tmpl, "{file}") {
-			return fmt.Errorf("%s must contain {version} and {file}", t.name)
-		}
-		if err := checkHTTPS(expandArtifactURL(t.tmpl, "v0.0.0", "f")); err != nil {
-			return fmt.Errorf("%s: %w", t.name, err)
+		if err := validateArtifactURL(t.name, t.tmpl); err != nil {
+			return err
 		}
 	}
 	if len(c.Components) == 0 {
@@ -312,6 +309,18 @@ func checkHTTPS(s string) error {
 	}
 	if u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("%q is not a plain https URL", s)
+	}
+	return nil
+}
+
+// validateArtifactURL checks an artifact URL template; name is the setting
+// it came from.
+func validateArtifactURL(name, tmpl string) error {
+	if !strings.Contains(tmpl, "{version}") || !strings.Contains(tmpl, "{file}") {
+		return fmt.Errorf("%s must contain {version} and {file}", name)
+	}
+	if err := checkHTTPS(expandArtifactURL(tmpl, "v0.0.0", "f")); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
 }

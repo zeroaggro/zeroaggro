@@ -24,8 +24,9 @@ const protocolDir = "public/pkg/protocol"
 // work tree) with a sanitized environment: no system or global config, no
 // prompts, no replace objects, only the https and file transports.
 type gitRepo struct {
-	dir string
-	env []string // added to the sanitized environment
+	dir  string
+	env  []string // added to the sanitized environment
+	main string   // the ref onMain trusts; "" means mainRef
 }
 
 // gitEnvKeep are the environment variables git still gets (finding
@@ -157,7 +158,11 @@ func (g gitRepo) onMain(ctx context.Context, commit string) error {
 	if !ok {
 		return fmt.Errorf("release: commit %s is not in the mirror (not on main)", commit)
 	}
-	ok, err = g.isAncestor(ctx, commit, mainRef)
+	main := g.main
+	if main == "" {
+		main = mainRef
+	}
+	ok, err = g.isAncestor(ctx, commit, main)
 	if err != nil {
 		return err
 	}

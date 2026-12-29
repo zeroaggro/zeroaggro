@@ -253,6 +253,10 @@ func TestNewClientOptions(t *testing.T) {
 			}
 		})
 	}
+	// Released clients have it compiled in, so it never changes.
+	if update.DefaultFeedBaseURL != "https://zeroaggro.com/feed/v1" {
+		t.Fatalf("DefaultFeedBaseURL is %q", update.DefaultFeedBaseURL)
+	}
 	if err := update.ValidateFeedBaseURL(update.DefaultFeedBaseURL); err != nil {
 		t.Fatalf("DefaultFeedBaseURL %q: %v", update.DefaultFeedBaseURL, err)
 	}

@@ -20,6 +20,14 @@
 //
 //	zeroaggro-sign build-ui --user <name> --node-dir <dir> --node-version vX.Y.Z
 //
+// CI signing mode (docs/release-signing.md): a job of the private repository
+// that has the key in a secret signs with these. They take everything from
+// argv, so sudoers must never allow them; output and exit codes as above:
+//
+//	zeroaggro-sign sign-ci --channel stable --tag vX.Y.Z --artifacts-dir <dir> --key-file <path>
+//	               [--artifact-url-template <url>] [--live-feed-url <url>] [--repo-dir <dir>]
+//	zeroaggro-sign refresh-ci --channel edge|stable --key-file <path> [--live-feed-url <url>]
+//
 // Operator commands (never through sudo):
 //
 //	zeroaggro-sign keygen -out <path>      new key (0400, never overwrites); prints key_id and public_key
@@ -63,6 +71,9 @@ const usage = `usage:
   zeroaggro-sign sign --channel stable --tag vX.Y.Z
   zeroaggro-sign refresh --channel edge|stable
   zeroaggro-sign build-ui --user <name> --node-dir <dir> --node-version vX.Y.Z   (run by the signer)
+  zeroaggro-sign sign-ci --channel stable --tag vX.Y.Z --artifacts-dir <dir> --key-file <path>
+                 [--artifact-url-template <url>] [--live-feed-url <url>] [--repo-dir <dir>]
+  zeroaggro-sign refresh-ci --channel edge|stable --key-file <path> [--live-feed-url <url>]
   zeroaggro-sign keygen -out <path>
   zeroaggro-sign pubkey -key <path>
   zeroaggro-sign verify -in <file> -channel edge|stable [-pubkey <base64>]...
@@ -105,6 +116,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, mk newSig
 			return usageErr(stderr, err)
 		}
 		return runSigner(stdout, stderr, mk, func(s *release.Signer) ([]byte, error) { return s.Refresh(ctx, ch) })
+	case "sign-ci":
+		return signCI(ctx, rest, stdout, stderr, ciOptions(stderr))
+	case "refresh-ci":
+		return refreshCI(ctx, rest, stdout, stderr, ciOptions(stderr))
 	case "build-ui":
 		return buildUI(ctx, rest, os.Stdin, stdout, stderr)
 	case "keygen":
@@ -134,6 +149,12 @@ func runSigner(stdout, stderr io.Writer, mk newSigner, op func(*release.Signer) 
 		return exitFailed
 	}
 	env, err := op(s)
+	return printEnvelope(stdout, stderr, env, err)
+}
+
+// printEnvelope ends a signing command: the envelope on stdout, or the
+// error on stderr with its exit code.
+func printEnvelope(stdout, stderr io.Writer, env []byte, err error) int {
 	switch {
 	case errors.Is(err, release.ErrSuperseded):
 		fmt.Fprintf(stderr, "zeroaggro-sign: %v\n", err)
@@ -200,6 +221,69 @@ func parseRefreshArgs(args []string) (update.Channel, error) {
 		return "", fmt.Errorf("--channel must be edge or stable, got %q", ch)
 	}
 	return ch, nil
+}
+
+func ciOptions(stderr io.Writer) release.Options {
+	return release.Options{Log: slog.New(slog.NewTextHandler(stderr, nil))}
+}
+
+func signCI(ctx context.Context, args []string, stdout, stderr io.Writer, opts release.Options) int {
+	req, err := parseSignCIArgs(args)
+	if err != nil {
+		return usageErr(stderr, err)
+	}
+	env, err := release.SignCI(ctx, req, opts)
+	return printEnvelope(stdout, stderr, env, err)
+}
+
+func refreshCI(ctx context.Context, args []string, stdout, stderr io.Writer, opts release.Options) int {
+	req, err := parseRefreshCIArgs(args)
+	if err != nil {
+		return usageErr(stderr, err)
+	}
+	env, err := release.RefreshCI(ctx, req, opts)
+	return printEnvelope(stdout, stderr, env, err)
+}
+
+func parseSignCIArgs(args []string) (release.CISignRequest, error) {
+	f, err := parseStrict(args, "channel", "tag", "artifacts-dir", "artifact-url-template", "live-feed-url", "key-file", "repo-dir")
+	if err != nil {
+		return release.CISignRequest{}, err
+	}
+	if f["channel"] != string(update.ChannelStable) {
+		return release.CISignRequest{}, fmt.Errorf("--channel must be stable, got %q", f["channel"])
+	}
+	req := release.CISignRequest{
+		Tag:          f["tag"],
+		ArtifactsDir: f["artifacts-dir"],
+		ArtifactURL:  valueOr(f, "artifact-url-template", release.DefaultCIArtifactURL),
+		LiveFeedURL:  valueOr(f, "live-feed-url", release.DefaultLiveFeedURL(update.ChannelStable)),
+		KeyFile:      f["key-file"],
+		RepoDir:      valueOr(f, "repo-dir", "."),
+	}
+	return req, req.Validate()
+}
+
+func parseRefreshCIArgs(args []string) (release.CIRefreshRequest, error) {
+	f, err := parseStrict(args, "channel", "live-feed-url", "key-file")
+	if err != nil {
+		return release.CIRefreshRequest{}, err
+	}
+	ch := update.Channel(f["channel"])
+	req := release.CIRefreshRequest{
+		Channel:     ch,
+		LiveFeedURL: valueOr(f, "live-feed-url", release.DefaultLiveFeedURL(ch)),
+		KeyFile:     f["key-file"],
+	}
+	return req, req.Validate()
+}
+
+// valueOr is the flag's value, or def when it was not given.
+func valueOr(f map[string]string, name, def string) string {
+	if v, ok := f[name]; ok {
+		return v
+	}
+	return def
 }
 
 // buildUI runs as the dashboard build user; its work goes below that

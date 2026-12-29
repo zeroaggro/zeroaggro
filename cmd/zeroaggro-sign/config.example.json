@@ -6,9 +6,9 @@
   "api_url": "https://git.finalfactory.de/api/v1",
   "repo": "FinalFactory/ZeroAggro",
   "web_url": "https://git.finalfactory.de/FinalFactory/ZeroAggro",
-  "feed_base_url": "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-feed/v1",
+  "feed_base_url": "https://zeroaggro.com/feed/v1",
   "edge_artifact_url": "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-edge/{version}/{file}",
-  "stable_artifact_url": "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-stable/{version}/{file}",
+  "stable_artifact_url": "https://github.com/zeroaggro/zeroaggro/releases/download/{version}/{file}",
   "components": ["agent", "relay"],
   "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
   "images": [

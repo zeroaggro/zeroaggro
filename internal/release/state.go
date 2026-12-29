@@ -113,7 +113,11 @@ func (s *Signer) loadOrAdopt(ctx context.Context, c update.Channel, pubs []updat
 // freshness, so an expired live feed (the runner was down for a month)
 // still counts.
 func (s *Signer) liveFeed(ctx context.Context, c update.Channel, pubs []update.PublicKey) (*channelState, error) {
-	url := strings.TrimRight(s.cfg.FeedBaseURL, "/") + "/" + string(c) + ".json"
+	return s.feedAt(ctx, strings.TrimRight(s.cfg.FeedBaseURL, "/")+"/"+string(c)+".json", c, pubs)
+}
+
+// feedAt is liveFeed for the envelope at url.
+func (s *Signer) feedAt(ctx context.Context, url string, c update.Channel, pubs []update.PublicKey) (*channelState, error) {
 	body, _, err := s.getBody(ctx, url, maxFeedBody, nil)
 	if isNotFound(err) {
 		return nil, nil

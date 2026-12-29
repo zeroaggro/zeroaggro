@@ -18,8 +18,9 @@ import (
 )
 
 // DefaultFeedBaseURL is where the signed feed lives (ADR 0009); the channel
-// envelope is <base>/<channel>.json.
-const DefaultFeedBaseURL = "https://git.finalfactory.de/api/packages/FinalFactory/generic/zeroaggro-feed/v1"
+// envelope is <base>/<channel>.json. It is permanent: every released client
+// asks here. The host only redirects to where the files are stored today.
+const DefaultFeedBaseURL = "https://zeroaggro.com/feed/v1"
 
 const (
 	maxRedirects = 5
