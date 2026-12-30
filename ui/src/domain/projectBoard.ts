@@ -20,7 +20,7 @@ import {
 } from '../api/boardWire';
 import type { AnalyticsStat } from '../api/analyticsWire';
 import { ApiError, changeOutcomeUnknown } from '../api/errors';
-import { diskLabels, metricLabel } from '../api/map';
+import { coreNumber, diskLabels, metricLabel } from '../api/map';
 import type { Issue, Node } from '../api/types';
 import type { IconName } from '../components/icons';
 import { formatCount, formatDuration, versionLabel } from './analytics';
@@ -53,7 +53,7 @@ export interface KindSpec {
 export const KINDS: Readonly<Record<BoardKind, KindSpec>> = {
   chart: { name: 'Zoomable chart', description: 'Zoom, pan and brush. Up to 4 series.', icon: 'line', series: MAX_ZOOM_SERIES },
   kpi: { name: 'KPI number', description: 'One number with a small trend.', icon: 'hash', series: 1 },
-  breakdown: { name: 'Breakdown', description: 'Shares by version, disk, folder or property.', icon: 'bars', series: 1 },
+  breakdown: { name: 'Breakdown', description: 'By version, CPU core, disk, folder or property.', icon: 'bars', series: 1 },
   distribution: { name: 'Distribution', description: 'Percentiles, average, min and max.', icon: 'dist', series: 1 },
   fleet_health: { name: 'Fleet Health', description: 'Healthy versus failing devices.', icon: 'heartbeat', series: 0 },
 };
@@ -143,11 +143,13 @@ export function deviceMetricUnit(metric: string): string {
 }
 
 /** The metric families of a breakdown card. */
-const FAMILIES: readonly { pattern: string; test: RegExp; label: string; short: string }[] = [
-  { pattern: 'disk_*_usage_percent', test: /^disk_.+_usage_percent$/, label: 'All disks · usage', short: 'Disk usage' },
-  { pattern: 'disk_*_used_bytes', test: /^disk_.+_used_bytes$/, label: 'All disks · used space', short: 'Used disk space' },
-  { pattern: 'disk_*_total_bytes', test: /^disk_.+_total_bytes$/, label: 'All disks · size', short: 'Disk size' },
-  { pattern: 'folder_*_size_bytes', test: /^folder_.+_size_bytes$/, label: 'All folders · size', short: 'Folder size' },
+export const CORE_FAMILY = 'cpu_core_*_usage_percent';
+const FAMILIES: readonly { pattern: string; matches: (metric: string) => boolean; label: string; short: string }[] = [
+  { pattern: 'disk_*_usage_percent', matches: (m) => /^disk_.+_usage_percent$/.test(m), label: 'All disks · usage', short: 'Disk usage' },
+  { pattern: 'disk_*_used_bytes', matches: (m) => /^disk_.+_used_bytes$/.test(m), label: 'All disks · used space', short: 'Used disk space' },
+  { pattern: 'disk_*_total_bytes', matches: (m) => /^disk_.+_total_bytes$/.test(m), label: 'All disks · size', short: 'Disk size' },
+  { pattern: 'folder_*_size_bytes', matches: (m) => /^folder_.+_size_bytes$/.test(m), label: 'All folders · size', short: 'Folder size' },
+  { pattern: CORE_FAMILY, matches: (m) => coreNumber(m) !== null, label: 'All CPU cores · usage', short: 'CPU core usage' },
 ];
 
 const SESSION_LABELS: Readonly<Record<string, string>> = {
@@ -173,14 +175,20 @@ const deviceChoice = (m: DeviceMetric, label: string, short = label): MetricChoi
 function deviceChoices(d: CatalogDevice, kind: BoardKind): MetricChoice[] {
   const sources = [...new Set(d.metrics.map((m) => m.source_id))];
   if (kind === 'breakdown') {
-    return FAMILIES.flatMap((f) =>
-      sources
-        .filter((s) => d.metrics.some((m) => m.source_id === s && f.test.test(m.metric)))
-        .map((source_id) => deviceChoice({ source_id, metric: f.pattern }, f.label, f.short)),
-    );
+    return FAMILIES.flatMap((f) => {
+      const owners = sources.filter((s) => d.metrics.some((m) => m.source_id === s && f.matches(m.metric)));
+      return owners.map((source_id) =>
+        deviceChoice({ source_id, metric: f.pattern }, owners.length > 1 ? `${f.label} · ${source_id}` : f.label, f.short));
+    });
   }
   const label = (m: DeviceMetric) => metricLabel(m.metric, deviceMetricUnit(m.metric));
-  const rank = (name: string) => (name === 'CPU' ? 0 : name === 'RAM' ? 1 : 2);
+  const rank = (m: MetricChoice) => {
+    if (m.metric === 'cpu_usage_percent') return 0;
+    if (m.metric === 'memory_usage_percent') return 1;
+    if (m.metric === 'memory_used_bytes') return 2;
+    const core = coreNumber(m.metric);
+    return core === null ? 3 : 4 + core;
+  };
   const names = d.metrics.map(label);
   return d.metrics
     .map((m, i) => {
@@ -189,7 +197,7 @@ function deviceChoices(d: CatalogDevice, kind: BoardKind): MetricChoice[] {
       const twice = names.filter((n) => n === name).length > 1;
       return deviceChoice(m, twice ? `${name} · ${m.metric} · ${m.source_id}` : name, name);
     })
-    .sort((a, b) => rank(a.short) - rank(b.short) || a.label.localeCompare(b.label));
+    .sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
 }
 
 function appChoices(a: CatalogApp, kind: BoardKind): MetricChoice[] {
@@ -321,7 +329,10 @@ export function chartSeries(data: BoardCardData, specs: readonly BoardSeriesInpu
     const agg = spec.agg;
     const series: ZoomSeries = {
       id: String(d.index),
-      label: d.label,
+      // The server's default is "device · wire_name". Keep the device and any explicit label.
+      label: spec.source === 'device' && !spec.label && d.label.endsWith(` · ${spec.metric}`)
+        ? d.label.slice(0, -spec.metric.length) + metricLabel(spec.metric, d.unit)
+        : d.label,
       unit: look.axis,
       suffix: look.suffix,
       kind: agg !== undefined && ADDITIVE.includes(agg) ? 'count' : 'gauge',
@@ -444,7 +455,11 @@ export function breakdownRows(b: BoardBreakdown, unit: string, spec: BoardSeries
   const look = valueLook(unit, spec);
   // A disk's label is its slug, which ends in a hash that only tells equal names apart.
   const disks = spec.source === 'device' && spec.metric.startsWith('disk_') ? diskLabels(b.rows.map((r) => r.label)) : null;
-  const name = (label: string) => (spec.source === 'app' && spec.metric === 'session_count' ? versionLabel(label) : (disks?.get(label) ?? label) || '(empty)');
+  const name = (label: string) => {
+    if (spec.source === 'app' && spec.metric === 'session_count') return versionLabel(label);
+    if (spec.metric === CORE_FAMILY) return `Core ${label}`;
+    return (disks?.get(label) ?? label) || '(empty)';
+  };
   const rows = b.rows.map((r, i) => ({ id: `${i}:${r.label}`, label: name(r.label), n: r.value, other: false }));
   if (b.other !== null && b.other > 0) rows.push({ id: 'other', label: 'Other', n: b.other, other: true });
   const max = look.max ?? Math.max(...rows.map((r) => r.n), 0);

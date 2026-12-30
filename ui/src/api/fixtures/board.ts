@@ -70,17 +70,21 @@ const newest = (v: readonly (number | null)[]) => v.filter((x) => x !== null).po
 const inTotal = (rows: readonly { value: number }[]) => rows.reduce((n, r) => n + r.value, 0);
 
 /** The averages of a device metric on `axis`: the drawn profiles, or a disk that slowly fills. */
-function deviceValues(node: Node, metric: string, axis: Axis): (number | null)[] {
+function deviceValues(node: Node, axis: Axis) {
   const window: SeriesWindow = { from: axis.start, to: axis.start + axis.n * axis.step, ...(axis.resolution === 'raw' ? {} : { minTier: axis.resolution }) };
-  const known = fixtureMetrics(node.id, window, node.latest).series.find((s) => s.metric_name === metric);
-  if (known) return Array.from({ length: axis.n }, (_, i) => known.values[i] ?? null);
-  const now = node.latest.find((m) => m.metric_name === metric)?.value;
-  if (now === undefined) return [];
-  const grows = !metric.endsWith('_total_bytes');
-  return Array.from({ length: axis.n }, (_, i) => {
-    const days = (FIXTURE_NOW - (axis.start + i * axis.step)) / DAY_MS;
-    return days < 0 ? null : now * (grows ? Math.max(0.4, 1 - days * 0.0021) : 1);
-  });
+  // All cores of a breakdown come from one metrics answer.
+  const { series } = fixtureMetrics(node.id, window, node.latest);
+  return (metric: string): (number | null)[] => {
+    const known = series.find((s) => s.metric_name === metric);
+    if (known) return Array.from({ length: axis.n }, (_, i) => known.values[i] ?? null);
+    const now = node.latest.find((m) => m.metric_name === metric)?.value;
+    if (now === undefined) return [];
+    const grows = !metric.endsWith('_total_bytes');
+    return Array.from({ length: axis.n }, (_, i) => {
+      const days = (FIXTURE_NOW - (axis.start + i * axis.step)) / DAY_MS;
+      return days < 0 ? null : now * (grows ? Math.max(0.4, 1 - days * 0.0021) : 1);
+    });
+  };
 }
 
 function deviceData(kind: BoardKind, s: BoardSeriesInput, node: Node, axis: Axis): Values {
@@ -88,19 +92,20 @@ function deviceData(kind: BoardKind, s: BoardSeriesInput, node: Node, axis: Axis
   const mine = node.latest.filter((m) => m.source_id === s.source_id);
   if (kind === 'breakdown') {
     const [head = '', tail = ''] = s.metric.split('*');
+    const valuesFor = agg === 'latest' ? null : deviceValues(node, axis);
     const rows = mine
       .filter((m) => m.metric_name.startsWith(head) && m.metric_name.endsWith(tail) && m.metric_name.length > head.length + tail.length)
       .map((m) => ({
         label: m.metric_name.slice(head.length, m.metric_name.length - tail.length),
-        value: agg === 'latest' ? m.value : (aggregate(deviceValues(node, m.metric_name, axis).filter((v) => v !== null), agg, 0) ?? 0),
+        value: valuesFor ? (aggregate(valuesFor(m.metric_name).filter((v) => v !== null), agg, 0) ?? 0) : m.value,
       }))
       .sort((a, b) => b.value - a.value);
     return { ...EMPTY, breakdown: { rows: rows.slice(0, TOP_ROWS), total: null, other: null } };
   }
-  const values = deviceValues(node, s.metric, axis);
+  const values = deviceValues(node, axis)(s.metric);
   const known = values.filter((v) => v !== null);
   const day = { start: FIXTURE_NOW - DAY_MS, step: STEP['5m'], n: DAY_MS / STEP['5m'], resolution: '5m' as const };
-  const last24 = deviceValues(node, s.metric, day).filter((v) => v !== null);
+  const last24 = deviceValues(node, day)(s.metric).filter((v) => v !== null);
   const latest = mine.find((m) => m.metric_name === s.metric)?.value ?? null;
   const dist = kind === 'distribution' ? numericSummary(known) : null;
   return {

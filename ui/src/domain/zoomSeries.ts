@@ -1,8 +1,9 @@
 /** API answers as the series of a zoomable chart (domain/zoomChart.ts). */
 import type { AnalyticsSeries } from '../api/analyticsWire';
+import { coreNumber } from '../api/map';
 import type { MetricSeries, NodeMetrics } from '../api/types';
 import { formatCompact, formatCount, formatDuration } from './analytics';
-import { formatMetricValue, toMs } from './format';
+import { formatBytes, formatMetricValue, toMs } from './format';
 import { MAX_ZOOM_SERIES, type ZoomSeries } from './zoomChart';
 
 /** The axis a metric belongs on. Unitless metrics each get their own: 94 players and 60 TPS don't compare. */
@@ -50,6 +51,19 @@ export function atSampleInterval(s: ZoomSeries): ZoomSeries {
   return { ...s, startMs, stepMs, values: samples.map((b) => (b.length ? b.reduce((sum, v) => sum + v, 0) / b.length : null)) };
 }
 
+/** Capacity is context for values, never a ceiling on the shared bytes axis. */
+function metricSuffix(s: MetricSeries, m: NodeMetrics): string {
+  if (s.metric_name !== 'memory_used_bytes') return s.unit;
+  const total = m.series.find((t) => t.source_id === s.source_id && t.metric_name === 'memory_total_bytes');
+  if (total) {
+    for (let i = total.values.length - 1; i >= 0; i--) {
+      const v = total.values[i];
+      if (v != null) return `/ ${formatBytes(v)}`;
+    }
+  }
+  return s.unit;
+}
+
 /** Every metric of a device's answer, in its order. */
 export function deviceSeries(m: NodeMetrics): ZoomSeries[] {
   const startMs = toMs(m.start_at) ?? 0;
@@ -58,7 +72,7 @@ export function deviceSeries(m: NodeMetrics): ZoomSeries[] {
     label: s.name,
     tag: s.source_label,
     unit: metricUnit(s),
-    suffix: s.unit,
+    suffix: metricSuffix(s, m),
     kind: 'gauge',
     format: (v) => formatMetricValue(v, s.format),
     fromZero: s.from_zero,
@@ -70,16 +84,15 @@ export function deviceSeries(m: NodeMetrics): ZoomSeries[] {
   }));
 }
 
-/**
- * The metrics to draw when a device has more than fit: CPU and RAM, then its custom JSON metrics,
- * then the rest. `extra` (a metric's key) takes the last place if it isn't among them.
- */
-export function chartedMetrics(m: NodeMetrics, extra: string | null): string[] {
+/** Reserve places for distinct picks in this answer. Fill from the front with the usual defaults. */
+export function chartedMetrics(m: NodeMetrics, picks: readonly string[]): string[] {
+  const picked = [...new Set(picks)].filter((id) => m.series.some((s) => s.metric === id)).slice(0, MAX_ZOOM_SERIES);
   const rank = (s: MetricSeries) => (s.name === 'CPU' ? 0 : s.name === 'RAM' ? 1 : s.group === 'custom' ? 2 : 3);
-  const ids = [...m.series].sort((a, b) => rank(a) - rank(b)).map((s) => s.metric);
-  const drawn = ids.slice(0, MAX_ZOOM_SERIES);
-  if (extra !== null && ids.includes(extra) && !drawn.includes(extra)) drawn[drawn.length - 1] = extra;
-  return drawn;
+  const defaults = m.series
+    .filter((s) => !picked.includes(s.metric) && coreNumber(s.metric_name) === null && !['memory_used_bytes', 'memory_total_bytes'].includes(s.metric_name))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, MAX_ZOOM_SERIES - picked.length);
+  return [...defaults.map((s) => s.metric), ...picked];
 }
 
 const HOUR_SEC = 3600;

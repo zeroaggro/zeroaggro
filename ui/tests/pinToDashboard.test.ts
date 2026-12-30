@@ -30,6 +30,25 @@ beforeEach(resetSingletons);
 afterEach(unmountAll);
 
 describe('a device', () => {
+  it('pins the visible cores and RAM in GB, with a grouped numeric core list in the drawer', async () => {
+    const { w, card } = await demo('/game/devices/eu-1');
+    await until(() => has(w, 'core-picker'));
+    await w.get(T('more-metrics')).setValue('memory_used_bytes');
+    await click(w, T('core-picker'));
+    for (const n of [10, 2, 0]) await click(w, `button[aria-label="CPU core ${n}"]`);
+    await click(w, T('core-picker'));
+    await chip(w, 'CPU core 2').trigger('click');
+    await click(w, T('pin-device'));
+    const select = w.get(T('series-metric'));
+    expect(select.findAll('option').slice(0, 3).map((o) => o.text())).toEqual(['CPU', 'RAM', 'RAM (GB)']);
+    expect(select.get('optgroup[label="CPU cores"]').findAll('option').map((o) => o.text())).toEqual(
+      Array.from({ length: 16 }, (_, i) => `CPU core ${i}`),
+    );
+    await click(w, T('card-save'));
+    expect(card().series.map((s) => s.metric)).toEqual(['memory_used_bytes', 'cpu_core_10_usage_percent', 'cpu_core_0_usage_percent']);
+    expect(card().series.every((s) => s.source_id === 'src_eu1_sys')).toBe(true);
+  });
+
   it('pins what its chart shows: series, layout and window', async () => {
     const { w, router, card } = await demo('/game/devices/eu-1');
     await until(() => w.find(T('pin-device')).attributes('disabled') === undefined);

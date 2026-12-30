@@ -1,9 +1,13 @@
 package collector
 
 import (
+	"context"
+	"slices"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/shirou/gopsutil/v4/cpu"
 )
 
 const (
@@ -181,8 +185,8 @@ func TestSystemProbeUsesCgroup(t *testing.T) {
 	if err != nil || m.TotalBytes != 256<<20 || m.UsedBytes != 80<<20 {
 		t.Fatalf("Memory = %+v, %v", m, err)
 	}
-	s, err := p.sampleCPU(t.Context())
-	if err != nil || s.cgroup != 123456*time.Microsecond {
+	s, err := p.sampleCPU(t.Context(), true)
+	if err != nil || s.cgroup != 123456*time.Microsecond || len(s.cores) != 0 {
 		t.Fatalf("sampleCPU = %+v, %v", s, err)
 	}
 }
@@ -200,23 +204,72 @@ func TestParseCPUList(t *testing.T) {
 	}
 }
 
-func TestSystemProbeCPUPercentFromCgroup(t *testing.T) {
-	// The cgroup branch of CPUPercent averages the cgroup's own counter over
-	// the wall time between calls, against the quota (0.5 CPUs here).
+func TestSystemProbeCPUFromCgroup(t *testing.T) {
+	// The cgroup branch of CPU averages the cgroup's own counter over the wall
+	// time between calls, against the quota (0.5 CPUs here), and never reads
+	// or reports per-core host counters.
 	fsys := v2FS(nil)
-	p := &systemProbe{cg: newCgroupProbe(fsys, hostMem, 8)}
-	if pct, err := p.CPUPercent(t.Context()); err != nil || pct != 0 {
-		t.Fatalf("idle CPUPercent = %v, %v, want 0", pct, err)
+	coreReads := 0
+	p := &systemProbe{
+		cg: newCgroupProbe(fsys, hostMem, 8),
+		readCPUPerCore: func(context.Context) ([]cpu.TimesStat, error) {
+			coreReads++
+			return nil, nil
+		},
+	}
+	if u, err := p.CPU(t.Context(), true); err != nil || u.Percent != 0 || len(u.Cores) != 0 {
+		t.Fatalf("idle CPU = %+v, %v, want 0 and no cores", u, err)
 	}
 	// Far more CPU time than 0.5 CPUs can use in the window: clamps at 100.
 	fsys["sys/fs/cgroup/cpu.stat"] = file("usage_usec 999999999999\n")
-	if pct, err := p.CPUPercent(t.Context()); err != nil || pct != 100 {
-		t.Fatalf("busy CPUPercent = %v, %v, want 100", pct, err)
+	if u, err := p.CPU(t.Context(), true); err != nil || u.Percent != 100 || len(u.Cores) != 0 {
+		t.Fatalf("busy CPU = %+v, %v, want 100 and no cores", u, err)
+	}
+	if coreReads != 0 {
+		t.Errorf("per-core reader called %d times under container CPU limit, want 0", coreReads)
 	}
 	// A counter that disappears is an error, never a silent host reading.
 	delete(fsys, "sys/fs/cgroup/cpu.stat")
-	if _, err := p.CPUPercent(t.Context()); err == nil {
-		t.Fatal("CPUPercent without cpu.stat succeeded, want an error")
+	if _, err := p.CPU(t.Context(), true); err == nil {
+		t.Fatal("CPU without cpu.stat succeeded, want an error")
+	}
+}
+
+func TestSystemProbeContainerMemoryOnlyStillReportsCores(t *testing.T) {
+	// A container with only a memory limit (no CPU quota or narrower cpuset)
+	// uses host CPU counters and still reports per-core shares.
+	fsys := v2FS(map[string]string{"sys/fs/cgroup/cpu.max": "max 100000"})
+	cg := newCgroupProbe(fsys, hostMem, 8)
+	if cg.memLimit == 0 || cg.cpus != 0 {
+		t.Fatalf("cgroup = memLimit:%d cpus:%v, want memory limit only", cg.memLimit, cg.cpus)
+	}
+	totals := []cpu.TimesStat{cpuStat("cpu-total", 0, 100), cpuStat("cpu-total", 50, 150)}
+	cores := [][]cpu.TimesStat{
+		{cpuStat("cpu0", 0, 100), cpuStat("cpu1", 0, 100)},
+		{cpuStat("cpu0", 25, 175), cpuStat("cpu1", 75, 125)},
+	}
+	ti, ci := 0, 0
+	p := newSystemProbe(
+		cg,
+		func(context.Context) (cpu.TimesStat, error) {
+			v := totals[ti]
+			ti++
+			return v, nil
+		},
+		func(context.Context) ([]cpu.TimesStat, error) {
+			v := cores[ci]
+			ci++
+			return v, nil
+		},
+	)
+	p.goos = "linux"
+	p.noWait = true
+	u, err := p.CPU(t.Context(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Percent != 50 || !slices.Equal(u.Cores, []CoreUsage{{Index: 0, Percent: 25}, {Index: 1, Percent: 75}}) {
+		t.Errorf("CPU = %+v, want 50%% and cores 0=25%%, 1=75%%", u)
 	}
 }
 

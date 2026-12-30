@@ -263,11 +263,20 @@ function diskSlugOf(metricName: string): string | null {
   return /^disk_(.+)_(?:usage_percent|used_bytes|total_bytes)$/.exec(metricName)?.[1] ?? null;
 }
 
+/** The agent reports cores 0 through 63, without zero padding. */
+export function coreNumber(metric: string): number | null {
+  const n = /^cpu_core_(0|[1-9]\d?)_usage_percent$/.exec(metric)?.[1];
+  return n !== undefined && Number(n) < 64 ? Number(n) : null;
+}
+
 /**
  * Human label: "cpu_usage_percent" → "CPU", "disk_data_used_bytes" → "Disk data used", "players_online" → "Players online".
  * `diskLabel` names a disk slug; the default strips the hash without knowing the node's other disks.
  */
 export function metricLabel(metricName: string, unit: string, diskLabel: (slug: string) => string = stripDiskHash): string {
+  const core = coreNumber(metricName);
+  if (core !== null) return `CPU core ${core}`;
+  if (metricName === 'memory_used_bytes') return 'RAM (GB)';
   const base = unit && metricName.endsWith(`_${unit}`) ? metricName.slice(0, -(unit.length + 1)) : metricName;
   const known: Record<string, string> = { cpu_usage: 'CPU', memory_usage: 'RAM', memory_used: 'RAM used', memory_total: 'RAM total' };
   if (known[base]) return known[base];

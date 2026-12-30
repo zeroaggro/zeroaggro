@@ -35,29 +35,38 @@ func FromConfig(cfg *config.Config, probe SysProbe, clock ClockStatus, log *slog
 	return out
 }
 
-// NewCPU returns the CPU usage collector: metric cpu_usage_percent and issue
-// cpu:usage.
-func NewCPU(cfg config.PercentCollector, probe SysProbe) Collector {
+// NewCPU returns the CPU usage collector: metric cpu_usage_percent, per-core
+// metrics cpu_core_<N>_usage_percent when cfg.PerCore is true (and no
+// container CPU limit applies), and issue cpu:usage (judged on the aggregate
+// only).
+func NewCPU(cfg config.CPUCollector, probe SysProbe) Collector {
 	return &cpuCollector{cfg: cfg, probe: probe}
 }
 
 type cpuCollector struct {
-	cfg   config.PercentCollector
+	cfg   config.CPUCollector
 	probe SysProbe
 }
 
 func (c *cpuCollector) Name() string { return string(c.cfg.SourceID) }
 
 func (c *cpuCollector) Collect(ctx context.Context, now time.Time) (Result, error) {
-	pct, err := c.probe.CPUPercent(ctx)
+	u, err := c.probe.CPU(ctx, c.cfg.PerCore)
 	if err != nil {
 		return Result{}, fmt.Errorf("cpu: %w", err)
 	}
 	src := c.cfg.SourceID
-	issues := thresholdIssue("cpu:usage", "CPU usage", pct,
+	issues := thresholdIssue("cpu:usage", "CPU usage", u.Percent,
 		percentThresholds(c.cfg.Warn, c.cfg.Critical), formatPercent,
 		"Average busy time of all cores since the previous check.")
-	return finish(src, now, issues, []protocol.MetricSample{metric(src, now, "cpu_usage_percent", pct)})
+	metrics := make([]protocol.MetricSample, 0, 1+len(u.Cores))
+	metrics = append(metrics, metric(src, now, "cpu_usage_percent", u.Percent))
+	if c.cfg.PerCore {
+		for _, core := range u.Cores {
+			metrics = append(metrics, metric(src, now, fmt.Sprintf("cpu_core_%d_usage_percent", core.Index), core.Percent))
+		}
+	}
+	return finish(src, now, issues, metrics)
 }
 
 // NewMemory returns the physical memory collector: metrics

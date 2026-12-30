@@ -68,7 +68,11 @@ describe('fixture adapter', () => {
   it('serves metrics on a shared time axis and rejects unknown projects/nodes', async () => {
     const { client } = createFixtureApi();
     const m = await client.getNodeMetrics('game', 'eu-1', { range: '6h' });
-    expect(m.series.map((s) => s.name)).toEqual(['Players Online', 'Tickrate', 'CPU', 'RAM']);
+    expect(m.series.map((s) => s.name)).toEqual([
+      'Players Online', 'Tickrate', 'CPU', 'RAM', 'RAM (GB)', 'RAM total', ...Array.from({ length: 16 }, (_, i) => `CPU core ${i}`),
+    ]);
+    const last = (name: string) => m.series.find((s) => s.name === name)!.values.at(-1)!;
+    expect(last('RAM (GB)') / last('RAM total') * 100).toBeCloseTo(last('RAM'));
     expect(m).toMatchObject({ range: '6h', resolution: 'raw', step_sec: 30 });
     expect(new Set(m.series.map((s) => s.values.length)).size).toBe(1);
     expect(Math.round(m.series[0]!.values.at(-1)!)).toBe(94);

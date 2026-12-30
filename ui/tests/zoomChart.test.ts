@@ -285,9 +285,9 @@ describe('series of API answers', () => {
     series: [metric('Disk', 'system'), metric('Active Players', 'custom', 'number'), metric('TPS', 'custom', 'number'), metric('RAM', 'system'), metric('CPU', 'system'), metric('Swap', 'system', 'bytes')],
   };
   it('puts CPU, RAM and the custom metrics into the chart first', () => {
-    expect(chartedMetrics(answer, null)).toEqual(['m/CPU', 'm/RAM', 'm/Active Players', 'm/TPS']);
-    expect(chartedMetrics(answer, 'm/Swap')).toEqual(['m/CPU', 'm/RAM', 'm/Active Players', 'm/Swap']);
-    expect(chartedMetrics(answer, 'm/gone')).toHaveLength(4);
+    expect(chartedMetrics(answer, [])).toEqual(['m/CPU', 'm/RAM', 'm/Active Players', 'm/TPS']);
+    expect(chartedMetrics(answer, ['m/Swap'])).toEqual(['m/CPU', 'm/RAM', 'm/Active Players', 'm/Swap']);
+    expect(chartedMetrics(answer, ['m/gone'])).toHaveLength(4);
   });
   it('gives percentages one axis and every unitless metric its own', () => {
     const s = deviceSeries(answer);

@@ -66,7 +66,7 @@ type Config struct {
 	// protocol.DefaultRecoveryProbeInterval).
 	RecoveryProbeInterval time.Duration
 
-	CPU       PercentCollector
+	CPU       CPUCollector
 	Memory    PercentCollector
 	Disk      DiskCollector
 	Clock     ClockCollector
@@ -124,13 +124,25 @@ func (e Endpoint) Cleartext() bool {
 	return !localnet.IsLoopbackHost(u.Hostname())
 }
 
-// PercentCollector configures the CPU or memory collector.
+// PercentCollector configures a percentage-threshold collector (memory).
 type PercentCollector struct {
 	Enabled  bool
 	SourceID protocol.SourceID
 	// Warn and Critical are percentages in [0, 100] with Warn <= Critical.
 	Warn     float64
 	Critical float64
+}
+
+// CPUCollector configures the CPU usage collector.
+type CPUCollector struct {
+	Enabled  bool
+	SourceID protocol.SourceID
+	// Warn and Critical are percentages in [0, 100] with Warn <= Critical.
+	Warn     float64
+	Critical float64
+	// PerCore reports per-core busy shares (cpu_core_<N>_usage_percent)
+	// alongside cpu_usage_percent when no container CPU limit applies.
+	PerCore bool
 }
 
 // ClockCollector configures the clock-skew collector. It is always on: it

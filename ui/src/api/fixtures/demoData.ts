@@ -4,6 +4,7 @@
  */
 import { METRIC_RANGES, type BeatState, type Issue, type IssueUiMeta, type LatestMetric, type CollectorSummary, type Node, type NodeUpdate, type Project, type Severity, type Sink, type Source, type SourceType } from '../types';
 import { ago, at } from './clock';
+import { latestVitals } from './series';
 
 const beats = (s: string): BeatState[] => [...s].map((c) => (c === 'o' ? 'ok' : c === 'm' ? 'miss' : 'late'));
 const GB = 1e9;
@@ -202,8 +203,7 @@ function latestOf(projectId: string, id: string, disks: readonly DiskSeed[], fol
   const one = (source_id: string, metric_name: string, value: number): LatestMetric => ({ source_id, metric_name, time: ago(8), value });
   const sys = source('sys');
   return [
-    one(sys, 'cpu_usage_percent', v[0]),
-    one(sys, 'memory_usage_percent', v[1]),
+    ...latestVitals(id, sys, ago(8), v[0], v[1]),
     ...disks.flatMap(([mount, used, total]) => [
       one(sys, `disk_${slug(mount)}_usage_percent`, (used / total) * 100),
       one(sys, `disk_${slug(mount)}_used_bytes`, used),

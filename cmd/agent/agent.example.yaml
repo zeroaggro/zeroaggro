@@ -32,6 +32,10 @@ cpu:
   # source_id: home-server/cpu
   warn_percent: 85
   critical_percent: 95
+  # Usage of every core on its own (cpu_core_0_usage_percent, ...), for the
+  # first 64 cores. Never sent while a container CPU limit applies. Needs
+  # v0.1.1: older agents reject the key.
+  # per_core: true
 
 memory:
   enabled: true

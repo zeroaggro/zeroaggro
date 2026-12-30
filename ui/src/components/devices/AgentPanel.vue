@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** A host agent's page: its correlated metrics, disks, folder sizes, heartbeats and the sources it collects. */
 import { computed, ref, watch } from 'vue';
+import { coreNumber } from '../../api/map';
 import { BASE_METRIC_RANGES, type Issue, type Node, type Project, type Source } from '../../api/types';
 import { useNodeMetrics } from '../../queries';
 import { keepPrevious } from '../../queries/analytics';
@@ -10,13 +11,14 @@ import { formatBytes, formatBytesPair, formatDelta } from '../../domain/format';
 import { diskPercent, diskWarning, folderShares, heartbeatLast, heartbeatNext, heartbeatStateClass, missedBeats } from '../../domain/nodes';
 import { plural } from '../../domain/project';
 import { chartSeed, windowOfPreset, windowOfView } from '../../domain/projectBoard';
-import { devicePresets, type ChartLayout, type PresetId } from '../../domain/zoomChart';
+import { devicePresets, MAX_ZOOM_SERIES, type ChartLayout, type PresetId } from '../../domain/zoomChart';
 import { chartedMetrics, deviceSeries } from '../../domain/zoomSeries';
 import { useAppState } from '../../state/appState';
 import Icon from '../Icon.vue';
 import QueryError from '../QueryError.vue';
 import SegButton from '../SegButton.vue';
 import ZoomableChart from '../charts/ZoomableChart.vue';
+import CorePicker from './CorePicker.vue';
 import SourceList from './SourceList.vue';
 
 const props = defineProps<{
@@ -36,15 +38,18 @@ const props = defineProps<{
 const { state, actions } = useAppState();
 /** The window the chart asks for; null until it is there. */
 const asked = ref<TimeWindow | null>(null);
-/** A metric beyond the first four that the user put into the chart. */
-const extra = ref<string | null>(null);
+const extra = ref('');
+const pickedCores = ref<string[]>([]);
+const coresFill = computed(() => pickedCores.value.length >= MAX_ZOOM_SERIES);
+const picks = computed(() => extra.value ? [extra.value, ...pickedCores.value] : pickedCores.value);
 // Range and window belong to one device: another one starts with its own default.
 watch(
-  () => props.node.id,
-  (id) => {
+  [() => props.project.id, () => props.node.id],
+  ([, id]) => {
     if (state.selectedNode[props.project.id] !== id) actions.selectNode(props.project.id, id);
     asked.value = null;
-    extra.value = null;
+    extra.value = '';
+    pickedCores.value = [];
   },
   { immediate: true },
 );
@@ -53,14 +58,32 @@ const presets = computed(() => devicePresets(props.project.metric_ranges ?? BASE
 const preset = computed<PresetId>(() => [state.range, props.node.default_range].find((r): r is PresetId => presets.value.some((p) => p.id === r)) ?? '24h');
 const metricsQuery = keepPrevious(useNodeMetrics(() => props.project.id, () => props.node.id, asked), () => `${props.project.id}:${props.node.id}`);
 const metrics = computed(() => metricsQuery.value.data ?? null);
-const all = computed(() => (metrics.value ? deviceSeries(metrics.value) : []));
-const charted = computed(() => (metrics.value ? chartedMetrics(metrics.value, extra.value) : []));
-const series = computed(() => charted.value.flatMap((id) => all.value.filter((s) => s.id === id)));
-const others = computed(() => all.value.filter((s) => !charted.value.includes(s.id)));
+const cores = computed(() => (metrics.value?.series ?? []).flatMap((s) => {
+  const number = coreNumber(s.metric_name);
+  return number === null ? [] : [{ id: s.metric, label: s.name, number }];
+}).sort((a, b) => a.number - b.number));
+watch(metrics, (answer) => {
+  if (!answer) return;
+  const present = (id: string) => answer.series.some((s) => s.metric === id);
+  if (!present(extra.value)) extra.value = '';
+  pickedCores.value = pickedCores.value.filter(present);
+});
+const charted = computed(() => (metrics.value ? chartedMetrics(metrics.value, picks.value) : []));
+// Only resample cores that will be drawn. The table keeps every other metric.
+const table = computed(() => {
+  const m = metrics.value;
+  if (!m) return [];
+  return deviceSeries({ ...m, series: m.series.filter((s) => coreNumber(s.metric_name) === null || charted.value.includes(s.metric)) });
+});
+const series = computed(() => charted.value.flatMap((id) => table.value.filter((s) => s.id === id)));
+const choices = computed(() => (metrics.value?.series ?? [])
+  .filter((s) => s.metric === extra.value || (!charted.value.includes(s.metric) && coreNumber(s.metric_name) === null))
+  .sort((a, b) => Number(b.metric_name === 'memory_used_bytes') - Number(a.metric_name === 'memory_used_bytes')));
+const remaining = computed(() => choices.value.length - (extra.value ? 1 : 0));
 const hasCustom = computed(() => !!metrics.value?.series.some((s) => s.group === 'custom'));
 /** With open issues: the time since a metric crossed its threshold, if the data reaches until now. */
 const breach = computed(() => {
-  const s = props.issues.length ? all.value.find((x) => x.threshold) : undefined;
+  const s = props.issues.length ? table.value.find((x) => x.threshold) : undefined;
   const threshold = metrics.value?.series.find((x) => x.metric === s?.id)?.threshold;
   if (!s || !threshold || s.startMs + s.values.length * s.stepMs < props.now) return [];
   const start = breachWindowStart(s.values, threshold);
@@ -72,7 +95,12 @@ const shares = computed(() => folderShares(props.node.folders));
 /* ───────── What "Pin to Dashboard" takes: the chart as it is on screen ───────── */
 const layout = ref<ChartLayout>('stacked');
 const hidden = ref<readonly string[]>([]);
-watch(() => props.node.id, () => (hidden.value = []));
+watch([() => props.project.id, () => props.node.id], () => (hidden.value = []));
+watch(charted, (ids) => {
+  // A failed request empties the chart. Keep what is hidden until the next answer.
+  if (!metrics.value) return;
+  hidden.value = hidden.value.filter((id) => ids.includes(id));
+});
 const pinSeed = computed(() => {
   const shown = charted.value.flatMap((id) => (metrics.value?.series ?? []).filter((s) => s.metric === id)).map((s) => ({
     id: s.metric,
@@ -93,13 +121,14 @@ const hasFolderDeltas = computed(() => props.node.folders.some((f) => f.delta_7d
         <h3>Metrics</h3>
         <p>{{ hasCustom ? 'System and custom JSON metrics' : 'System metrics' }} on one time axis<template v-if="onRelay"> · raw samples, 48 h</template> · click a series to show or hide it</p>
       </div>
-      <label v-if="others.length" class="zc-more">
-        <span>{{ plural(others.length, 'more metric', 'more metrics') }}</span>
-        <select class="in" data-testid="more-metrics" @change="extra = ($event.target as HTMLSelectElement).value || null">
+      <label v-if="choices.length" class="zc-more">
+        <span>{{ remaining ? plural(remaining, 'more metric', 'more metrics') : 'Selected metric' }}</span>
+        <select v-model="extra" class="in" data-testid="more-metrics" :disabled="coresFill" :title="coresFill ? `The chart is full: ${MAX_ZOOM_SERIES} CPU cores are picked` : undefined">
           <option value="">Put one into the chart…</option>
-          <option v-for="s in all.filter((x) => x.id === extra || !charted.includes(x.id))" :key="s.id" :value="s.id" :selected="s.id === extra">{{ s.label }}</option>
+          <option v-for="s in choices" :key="s.metric" :value="s.metric">{{ s.name }}</option>
         </select>
       </label>
+      <CorePicker v-if="cores.length" :key="`${project.id}:${node.id}`" v-model="pickedCores" :cores="cores" :full="picks.length >= MAX_ZOOM_SERIES" />
       <div class="seg icons" role="group" aria-label="Chart or table">
         <SegButton :on="state.chartMode === 'chart'" title="Chart" aria-label="Chart view" @click="actions.setChartMode('chart')"><Icon name="chart" /></SegButton>
         <SegButton :on="state.chartMode === 'table'" title="Table" aria-label="Table view" @click="actions.setChartMode('table')"><Icon name="table" /></SegButton>
@@ -108,12 +137,12 @@ const hasFolderDeltas = computed(() => props.node.folders.some((f) => f.delta_7d
     <QueryError v-if="metricsQuery.error" title="Couldn’t load metrics" :error="metricsQuery.error" :framed="false" />
     <div class="zc-pad">
       <ZoomableChart
-        :key="node.id"
+        :key="`${project.id}:${node.id}`"
         v-model:layout="layout"
         v-model:hidden-series="hidden"
         :label="`Metrics of ${node.name}`"
         :series="series"
-        :table-series="all"
+        :table-series="table"
         :presets="presets"
         :preset="preset"
         :now="now"

@@ -67,6 +67,21 @@ const choose = (s: object, kind: BoardKind) => metricChoices(series(s), kind, ca
 const statOf = (id: string, over: object = {}) => series(sessions({ metric: `stat:${id}`, ...over }));
 
 describe('what a card can show', () => {
+  it('keeps RAM in GB near CPU and RAM, with a final numeric group of cores and one breakdown family', () => {
+    const metrics = ['cpu_core_10_usage_percent', 'memory_total_bytes', 'memory_used_bytes', 'cpu_core_2_usage_percent', 'memory_usage_percent', 'cpu_usage_percent']
+      .map((metric) => ({ source_id: 'nas-01/host', metric }));
+    const c = { devices: [{ ...catalog.devices[0]!, metrics }], apps: [] };
+    for (const kind of ['chart', 'kpi', 'distribution'] as const) {
+      expect(metricChoices(series(cpu()), kind, c).map((m) => m.label)).toEqual(['CPU', 'RAM', 'RAM (GB)', 'RAM total', 'CPU core 2', 'CPU core 10']);
+    }
+    expect(metricChoices(series(cpu()), 'breakdown', c)).toMatchObject([
+      { metric: 'cpu_core_*_usage_percent', label: 'All CPU cores · usage', short: 'CPU core usage' },
+    ]);
+    const two = { devices: [{ ...c.devices[0]!, metrics: [...metrics, { source_id: 'nas-01/vm', metric: 'cpu_core_0_usage_percent' }] }], apps: [] };
+    expect(metricChoices(series(cpu()), 'breakdown', two).map((m) => m.label)).toEqual(['All CPU cores · usage · nas-01/host', 'All CPU cores · usage · nas-01/vm']);
+    expect(suggestCardTitle(chart(cpu({ metric: 'memory_used_bytes' }), cpu({ metric: 'cpu_core_2_usage_percent' })), c)).toBe('NAS · RAM (GB) & CPU core 2');
+  });
+
   it('offers a device’s metrics with CPU and RAM first, and disk and folder families as breakdowns', () => {
     expect(choose(cpu(), 'chart').slice(0, 2)).toEqual(['cpu_usage_percent', 'memory_usage_percent']);
     expect(choose(cpu(), 'chart')).toHaveLength(5);
@@ -110,6 +125,28 @@ describe('what a card can show', () => {
 });
 
 describe('numbers', () => {
+  it.each([
+    ['memory_used_bytes', 'bytes', 11.2e9, 'RAM (GB)', '11.2 GB', 'bytes'],
+    ['cpu_core_7_usage_percent', 'percent', 42.2, 'CPU core 7', '42%', '%'],
+  ] as const)('formats %s on a chart, KPI and distribution', (metric, unit, value, label, formatted, axis) => {
+    const spec = series(cpu({ metric }));
+    const data = as<BoardCardData>(wireData(wireCard()));
+    const d = {
+      ...data.series[0]!, label: `NAS · ${metric}`, unit, summary: { in_view: value, latest: value, avg_24h: value },
+      distribution: { min: value, avg: value, max: value, p50: value, p90: value, p95: value, sum: value, count: 1 },
+    };
+    const line = chartSeries({ ...data, series: [d] }, [spec])[0]!;
+    expect(line).toMatchObject({ label: `NAS · ${label}`, unit: axis, suffix: '' });
+    expect(line.format(value)).toBe(formatted);
+    expect(kpiFace(d, spec, data, '24h')).toMatchObject({ value: formatted, cells: [{ value: formatted }] });
+    expect(distributionFigures(d, spec).slice(0, 6).map((f) => f.value)).toEqual(Array(6).fill(formatted));
+  });
+
+  it('names the busiest cores without reordering them', () => {
+    const rows = breakdownRows({ rows: [{ label: '7', value: 87 }, { label: '0', value: 40 }], total: null, other: null }, 'percent', series(cpu({ metric: 'cpu_core_*_usage_percent' })));
+    expect(rows.map((r) => [r.label, r.value])).toEqual([['Core 7', '87%'], ['Core 0', '40%']]);
+  });
+
   const read = (unit: string, s: object, v: number) => {
     const look = valueLook(unit, series(s));
     return [look.axis, valueText(look, v), look.suffix];

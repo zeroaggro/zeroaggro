@@ -111,7 +111,7 @@ type file struct {
 	HeartbeatInterval     duration     `yaml:"heartbeat_interval"`
 	CollectInterval       duration     `yaml:"collect_interval"`
 	RecoveryProbeInterval duration     `yaml:"recovery_probe_interval"`
-	CPU                   percentFile  `yaml:"cpu"`
+	CPU                   cpuFile      `yaml:"cpu"`
 	Memory                percentFile  `yaml:"memory"`
 	Disk                  diskFile     `yaml:"disk"`
 	Clock                 clockFile    `yaml:"clock"`
@@ -135,6 +135,11 @@ type percentFile struct {
 	SourceID        string   `yaml:"source_id"`
 	WarnPercent     *float64 `yaml:"warn_percent"`
 	CriticalPercent *float64 `yaml:"critical_percent"`
+}
+
+type cpuFile struct {
+	percentFile `yaml:",inline"`
+	PerCore     *bool `yaml:"per_core"`
 }
 
 type clockFile struct {
@@ -214,7 +219,7 @@ func (r *resolver) resolve(f *file, osHostname func() (string, error)) *Config {
 	cfg.CollectInterval = r.interval("collect_interval", f.CollectInterval, DefaultInterval)
 	cfg.RecoveryProbeInterval = r.interval("recovery_probe_interval", f.RecoveryProbeInterval, protocol.DefaultRecoveryProbeInterval)
 
-	cfg.CPU = r.percent("cpu", f.CPU, cfg.HostSlug, DefaultUsageWarn, DefaultUsageCritical)
+	cfg.CPU = r.cpu(f.CPU, cfg.HostSlug)
 	cfg.Memory = r.percent("memory", f.Memory, cfg.HostSlug, DefaultUsageWarn, DefaultUsageCritical)
 	cfg.Disk = r.disk(f.Disk, cfg.HostSlug)
 	cfg.Clock = ClockCollector{SourceID: r.sourceID("clock.source_id", f.Clock.SourceID, cfg.HostSlug, "clock")}
@@ -403,6 +408,17 @@ func (r *resolver) percent(field string, p percentFile, host string, defWarn, de
 		out.SourceID = r.sourceID(field+".source_id", p.SourceID, host, field)
 	}
 	return out
+}
+
+func (r *resolver) cpu(c cpuFile, host string) CPUCollector {
+	pc := r.percent("cpu", c.percentFile, host, DefaultUsageWarn, DefaultUsageCritical)
+	return CPUCollector{
+		Enabled:  pc.Enabled,
+		SourceID: pc.SourceID,
+		Warn:     pc.Warn,
+		Critical: pc.Critical,
+		PerCore:  c.PerCore == nil || *c.PerCore,
+	}
 }
 
 func (r *resolver) disk(d diskFile, host string) DiskCollector {

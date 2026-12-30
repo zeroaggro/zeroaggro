@@ -4,6 +4,7 @@
  * typical one with some drift, back to the plan's retention, served in the cloud's buckets
  * (public/pkg/api/window.go).
  */
+import { mapMetricSeries } from '../map';
 import { RESOLUTIONS, type LatestMetric, type MetricRange, type MetricSeries, type NodeMetrics, type Resolution, type SeriesWindow } from '../types';
 import { FIXTURE_NOW } from './clock';
 
@@ -174,6 +175,35 @@ function bucketValues(last: Full, typical: Full, seed: number, start: number, st
   });
 }
 
+/** Derive both history and latest from the same vitals. Paired cores trade load without changing the mean. */
+function details(nodeId: string, cpu: (number | null)[], ram: (number | null)[], start: number, step: number) {
+  const profile = NODE_PROFILES[nodeId] ?? 'relay';
+  const cores = { nas: 4, pve: 16, relay: 4, eu1: 16, eu2: 8 }[profile];
+  const total = { nas: 8, pve: 64, relay: 4, eu1: 32, eu2: 16 }[profile] * 1e9;
+  return [
+    { metric_name: 'memory_used_bytes', unit: 'bytes', values: ram.map((v) => v === null ? null : Math.round(total * v / 100)) },
+    { metric_name: 'memory_total_bytes', unit: 'bytes', values: ram.map((v) => v === null ? null : total) },
+    ...Array.from({ length: cores }, (_, core) => ({
+      metric_name: `cpu_core_${core}_usage_percent`, unit: 'percent',
+      values: cpu.map((v, i) => {
+        if (v === null) return null;
+        const pair = Math.floor(core / 2);
+        const wave = Math.sin((start + i * step - FIXTURE_NOW) / (MINUTE * (3 + pair)) + pair * 2.4);
+        const delta = Math.min(v, 100 - v, 18) * (0.32 + wave * 0.6);
+        return v + (core % 2 ? delta : -delta);
+      }),
+    })),
+  ];
+}
+
+export function latestVitals(nodeId: string, source_id: string, time: string, cpu: number, ram: number): LatestMetric[] {
+  return [
+    { source_id, time, metric_name: 'cpu_usage_percent', value: cpu },
+    { source_id, time, metric_name: 'memory_usage_percent', value: ram },
+    ...details(nodeId, [cpu], [ram], FIXTURE_NOW, 0).map((s) => ({ source_id, time, metric_name: s.metric_name, value: s.values[0]! })),
+  ];
+}
+
 /** `latest` tells which source a metric belongs to. */
 export function fixtureMetrics(nodeId: string, window: SeriesWindow, latest: readonly Pick<LatestMetric, 'source_id' | 'metric_name'>[] = []): NodeMetrics {
   const to = window.range !== undefined ? FIXTURE_NOW : Math.min(window.to, FIXTURE_NOW);
@@ -184,16 +214,23 @@ export function fixtureMetrics(nodeId: string, window: SeriesWindow, latest: rea
   // One more bucket for the sample taken right now.
   const n = Math.floor((to - start) / step) + 1;
   const typical = fullSeries(nodeId, true);
+  const series = fullSeries(nodeId).map((full, i) => {
+    const { data: _data, domain: _domain, drift: _drift, ...s } = full;
+    const source_id = latest.find((m) => m.metric_name === s.metric_name)?.source_id ?? `host/${nodeId}`;
+    return { ...s, source_id, values: bucketValues(full, typical[i]!, 71 + i, start, step, n) };
+  });
+  const cpu = series.find((s) => s.metric === 'cpu')!;
+  const ram = series.find((s) => s.metric === 'ram')!;
+  for (const s of details(nodeId, cpu.values, ram.values, start, step)) {
+    const source_id = s.unit === 'bytes' ? ram.source_id : cpu.source_id;
+    series.push({ ...mapMetricSeries({ ...s, source_id }), metric: s.metric_name, source_label: cpu.source_label });
+  }
   return {
     node_id: nodeId,
     range: window.range ?? null,
     resolution,
     start_at: new Date(start).toISOString(),
     step_sec: step / SEC,
-    series: fullSeries(nodeId).map((full, i) => {
-      const { data: _data, domain: _domain, drift: _drift, ...series } = full;
-      const source_id = latest.find((m) => m.metric_name === series.metric_name)?.source_id ?? `host/${nodeId}`;
-      return { ...series, source_id, values: bucketValues(full, typical[i]!, 71 + i, start, step, n) };
-    }),
+    series,
   };
 }

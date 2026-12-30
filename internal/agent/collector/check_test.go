@@ -72,7 +72,8 @@ func TestEveryOutputPassesTheProtocol(t *testing.T) {
 	longPath := "/" + strings.Repeat("überlang/", 60) // > 256 bytes and > 200 runes
 	weird := "/mnt/bad\tname\xff"
 	probe := &fakeProbe{
-		cpu: 99, mem: Usage{UsedBytes: 99, TotalBytes: 100, UsedPercent: 99},
+		cpu:    CPUUsage{Percent: 99, Cores: []CoreUsage{{Index: 0, Percent: 99}, {Index: 1, Percent: 50}}},
+		mem:    Usage{UsedBytes: 99, TotalBytes: 100, UsedPercent: 99},
 		mounts: []Mount{{Path: longPath, FSType: "ext4"}, {Path: weird, FSType: "ext4"}, {Path: "/", FSType: "ext4"}},
 		usage:  map[string]Usage{longPath: usage(99), weird: usage(99), "/": usage(99)},
 	}
@@ -81,7 +82,7 @@ func TestEveryOutputPassesTheProtocol(t *testing.T) {
 	folder := folderCfg(folderRoot)
 	folder.WarnBytes = 1
 	collectors := []Collector{
-		NewCPU(percentCfg("h/cpu"), probe),
+		NewCPU(cpuCfg("h/cpu", true), probe),
 		NewMemory(percentCfg("h/memory"), probe),
 		NewDisk(diskCfg(), probe, discardLog),
 		NewFolder(folder),

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** One series of a card: device or app, which one, its metric, what to do with the values, and a label. */
 import { computed } from 'vue';
+import { coreNumber } from '../../api/map';
 import type { BoardAgg, BoardKind, BoardSource } from '../../api/boardWire';
 import {
   aggChoices,
@@ -47,6 +48,8 @@ const sources = computed(() =>
   ([['device', 'Device'], ['app', 'App']] as const).filter(([id]) => id === row.value.source || entities(id).length > 0),
 );
 const metrics = computed(() => metricChoices(row.value, props.kind, props.catalog));
+const cores = computed(() => metrics.value.filter((m) => coreNumber(m.metric) !== null));
+const otherMetrics = computed(() => metrics.value.filter((m) => coreNumber(m.metric) === null));
 const metric = computed(() => (row.value.metric ? chosenMetric(row.value) : ''));
 const metricKnown = computed(() => metrics.value.some((m) => m.id === metric.value));
 const aggs = computed(() => aggChoices(row.value, props.kind, props.catalog));
@@ -91,7 +94,10 @@ function setSource(source: BoardSource) {
       >
         <option v-if="!metric" value="" disabled>{{ metrics.length ? 'Pick a metric…' : 'Nothing to show here' }}</option>
         <option v-else-if="!metricKnown" :value="metric" disabled>{{ row.missing && known ? 'Deleted: ' : '' }}{{ metricName(row, kind, catalog) }}</option>
-        <option v-for="m in metrics" :key="m.id" :value="m.id">{{ m.label }}</option>
+        <option v-for="m in otherMetrics" :key="m.id" :value="m.id">{{ m.label }}</option>
+        <optgroup v-if="cores.length" label="CPU cores">
+          <option v-for="m in cores" :key="m.id" :value="m.id">{{ m.label }}</option>
+        </optgroup>
       </select>
       <select class="in" :value="row.agg ?? ''" :aria-label="`${name}: aggregation`" :class="{ err: bad('agg') }" :disabled="row.missing" data-testid="series-agg" @change="emit('update:modelValue', { ...row, agg: picked($event) as BoardAgg })">
         <option v-for="a in aggs" :key="a" :value="a">{{ AGGS[a].label }}</option>

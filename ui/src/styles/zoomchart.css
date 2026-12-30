@@ -1,8 +1,9 @@
 /* The zoomable chart (components/charts/ZoomableChart.vue), ported from docs/mockups/zeroaggro-project-workspace.html (#278). */
 .zc { border-radius: 8px; outline-offset: 6px; }
 .zc-pad { padding: 14px 16px 16px; }
-.zc-more { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-3); }
-.zc-more .in { width: auto; max-width: 220px; height: 28px; padding: 0 8px; font-size: 12px; }
+.zc-more { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: 12px; color: var(--fg-3); }
+.zc-more span { flex: none; }
+.zc-more .in { width: auto; min-width: 0; max-width: 220px; height: 28px; padding: 0 8px; font-size: 12px; }
 .zc-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
 .zc-bar .btn.sm .ic { width: 13px; height: 13px; }
 .respill {

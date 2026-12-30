@@ -96,6 +96,18 @@ describe('demo board', () => {
   const input = (series: BoardSeriesInput[], over = {}) => ({ title: 'T', kind: 'chart' as const, layout: 'overlay' as const, window: '24h' as const, series, ...over });
   const eu1 = (metric: string): BoardSeriesInput => ({ source: 'device', device_id: 'eu-1', source_id: 'src_eu1_sys', metric, agg: 'avg' });
 
+  it('previews per-core and RAM data and the ten busiest cores of the demo server', async () => {
+    const board = api();
+    const window = { range: '1h' as const };
+    const chart = await board.preview('game', { kind: 'chart', series: [eu1('memory_used_bytes'), eu1('cpu_core_10_usage_percent')], window });
+    expect(chart.series.map((s) => s.unit)).toEqual(['bytes', 'percent']);
+    expect(chart.series.every((s) => s.summary.latest !== null && s.points.some((p) => p.value !== null))).toBe(true);
+    const data = await board.preview('game', { kind: 'breakdown', series: [eu1('cpu_core_*_usage_percent')], window });
+    const rows = data.series[0]!.breakdown!.rows;
+    expect(rows).toHaveLength(10);
+    expect(rows).toEqual([...rows].sort((a, b) => b.value - a.value));
+  });
+
   it('starts with every kind of card, each with values', async () => {
     const board = api();
     const { cards, max_cards, fleet_health } = await board.getBoard('game');

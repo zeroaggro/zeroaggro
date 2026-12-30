@@ -35,7 +35,7 @@ describe('views render fixture data', () => {
     expect(wrapper.findAll('.plot.ovl')).toHaveLength(1);
 
     await wrapper.find('[aria-label="Table view"]').trigger('click');
-    expect(wrapper.findAll('[data-testid="zoom-table"] thead th').map((h) => h.text())).toEqual(['Time (UTC)', 'Players Online', 'Tickrate', 'CPU', 'RAM']);
+    expect(wrapper.findAll('[data-testid="zoom-table"] thead th').map((h) => h.text())).toEqual(['Time (UTC)', 'Players Online', 'Tickrate', 'CPU', 'RAM', 'RAM (GB)', 'RAM total']);
     wrapper.unmount();
   });
 

@@ -2,6 +2,7 @@
 import type { AgentsClient } from '../agents';
 import { ApiError } from '../errors';
 import { FIXTURE_NOW } from './clock';
+import { latestVitals } from './series';
 import type { Agent, Issue, Node, Source } from '../types';
 import { nameFault } from '../../domain/names';
 
@@ -45,10 +46,7 @@ export function firstHeartbeat(n: Node, sources: Source[]): void {
     n.collectors = [{ kind: 'imap', total: 2, ok: 2, failing: 0 }, { kind: 'homeassistant', total: 1, ok: 1, failing: 0 }];
   } else {
     n.summary = 'CPU 4% · RAM 22%';
-    n.latest = [
-      { source_id: own[1]!.id, metric_name: 'cpu_usage_percent', time: now, value: 4 },
-      { source_id: own[1]!.id, metric_name: 'memory_usage_percent', time: now, value: 22 },
-    ];
+    n.latest = latestVitals(n.id, own[1]!.id, now, 4, 22);
     n.disks = [{ key: '/', mount: '/', used_bytes: 12e9, total_bytes: 80e9, warn_pct: 80, full_in_days: null }];
   }
 }

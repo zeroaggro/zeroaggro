@@ -28,8 +28,9 @@ var discardLog = slog.New(slog.DiscardHandler)
 // concurrently, so the disk methods lock mu.
 type fakeProbe struct {
 	mu        sync.Mutex
-	cpu       float64
+	cpu       CPUUsage
 	cpuErr    error
+	cpuCalls  []bool
 	mem       Usage
 	memErr    error
 	mounts    []Mount
@@ -46,9 +47,21 @@ type fakeProbe struct {
 	blockDir map[string]chan struct{}
 }
 
-func (f *fakeProbe) CPUPercent(context.Context) (float64, error) { return f.cpu, f.cpuErr }
-func (f *fakeProbe) Memory(context.Context) (Usage, error)       { return f.mem, f.memErr }
-func (f *fakeProbe) Mounts(context.Context) ([]Mount, error)     { return f.mounts, f.mountsErr }
+func (f *fakeProbe) CPU(_ context.Context, perCore bool) (CPUUsage, error) {
+	f.mu.Lock()
+	f.cpuCalls = append(f.cpuCalls, perCore)
+	f.mu.Unlock()
+	if f.cpuErr != nil {
+		return CPUUsage{}, f.cpuErr
+	}
+	u := f.cpu
+	if !perCore {
+		u.Cores = nil
+	}
+	return u, nil
+}
+func (f *fakeProbe) Memory(context.Context) (Usage, error)   { return f.mem, f.memErr }
+func (f *fakeProbe) Mounts(context.Context) ([]Mount, error) { return f.mounts, f.mountsErr }
 func (f *fakeProbe) DiskUsage(_ context.Context, p string) (Usage, error) {
 	f.mu.Lock()
 	f.usageCall = append(f.usageCall, p)
@@ -135,6 +148,10 @@ func percentCfg(id string) config.PercentCollector {
 	return config.PercentCollector{Enabled: true, SourceID: protocol.SourceID(id), Warn: 85, Critical: 95}
 }
 
+func cpuCfg(id string, perCore bool) config.CPUCollector {
+	return config.CPUCollector{Enabled: true, SourceID: protocol.SourceID(id), Warn: 85, Critical: 95, PerCore: perCore}
+}
+
 func TestCPUThresholds(t *testing.T) {
 	for _, tc := range []struct {
 		pct   float64
@@ -150,7 +167,7 @@ func TestCPUThresholds(t *testing.T) {
 		{100, protocol.SeverityCritical, "CPU usage at 100% (critical ≥ 95%)"},
 	} {
 		t.Run(fmt.Sprint(tc.pct), func(t *testing.T) {
-			c := NewCPU(percentCfg("host/cpu"), &fakeProbe{cpu: tc.pct})
+			c := NewCPU(cpuCfg("host/cpu", true), &fakeProbe{cpu: CPUUsage{Percent: tc.pct}})
 			if c.Name() != "host/cpu" {
 				t.Errorf("Name = %q", c.Name())
 			}
@@ -208,13 +225,14 @@ func TestMemoryThresholds(t *testing.T) {
 func TestCPUAndMemoryProbeErrorsOmitTheSnapshot(t *testing.T) {
 	boom := errors.New("boom")
 	for name, c := range map[string]Collector{
-		"cpu":          NewCPU(percentCfg("h/cpu"), &fakeProbe{cpuErr: boom}),
-		"memory":       NewMemory(percentCfg("h/memory"), &fakeProbe{memErr: boom}),
-		"memory-zero":  NewMemory(percentCfg("h/memory"), &fakeProbe{}),
-		"cpu-nan-bug":  NewCPU(percentCfg("h/cpu"), &fakeProbe{cpu: nan()}),
-		"cpu-inf-bug":  NewCPU(percentCfg("h/cpu"), &fakeProbe{cpu: inf()}),
-		"memory-nan":   NewMemory(percentCfg("h/memory"), &fakeProbe{mem: Usage{TotalBytes: 1, UsedPercent: nan()}}),
-		"memory-error": NewMemory(percentCfg("h/memory"), &fakeProbe{memErr: context.DeadlineExceeded}),
+		"cpu":              NewCPU(cpuCfg("h/cpu", true), &fakeProbe{cpuErr: boom}),
+		"memory":           NewMemory(percentCfg("h/memory"), &fakeProbe{memErr: boom}),
+		"memory-zero":      NewMemory(percentCfg("h/memory"), &fakeProbe{}),
+		"cpu-nan-bug":      NewCPU(cpuCfg("h/cpu", true), &fakeProbe{cpu: CPUUsage{Percent: nan()}}),
+		"cpu-inf-bug":      NewCPU(cpuCfg("h/cpu", true), &fakeProbe{cpu: CPUUsage{Percent: inf()}}),
+		"cpu-core-nan-bug": NewCPU(cpuCfg("h/cpu", true), &fakeProbe{cpu: CPUUsage{Percent: 10, Cores: []CoreUsage{{Index: 0, Percent: nan()}}}}),
+		"memory-nan":       NewMemory(percentCfg("h/memory"), &fakeProbe{mem: Usage{TotalBytes: 1, UsedPercent: nan()}}),
+		"memory-error":     NewMemory(percentCfg("h/memory"), &fakeProbe{memErr: context.DeadlineExceeded}),
 	} {
 		res, err := c.Collect(context.Background(), now)
 		if err == nil || res.Snapshot != nil || res.Metrics != nil {
@@ -243,22 +261,455 @@ func TestBusyPercent(t *testing.T) {
 	}
 }
 
+func TestCoreBusyPercent(t *testing.T) {
+	t1 := cpu.TimesStat{User: 10, System: 10, Idle: 80, Iowait: 10, Guest: 5}
+	for _, tc := range []struct {
+		name string
+		t2   cpu.TimesStat
+		goos string
+		want float64
+		ok   bool
+	}{
+		{"half busy", cpu.TimesStat{User: 30, System: 20, Idle: 110, Iowait: 10, Guest: 5}, "windows", 50, true},
+		{"idle core is 0", cpu.TimesStat{User: 10, System: 10, Idle: 100, Iowait: 10, Guest: 5}, "linux", 0, true},
+		{"iowait is idle", cpu.TimesStat{User: 10, System: 10, Idle: 80, Iowait: 30, Guest: 5}, "linux", 0, true},
+		{"linux drops guest", cpu.TimesStat{User: 30, System: 10, Idle: 100, Iowait: 10, Guest: 25}, "linux", 50, true},
+		{"no time passed", t1, "linux", 0, false},
+		{"total went back while busy grew", cpu.TimesStat{User: 20, System: 10, Idle: 10, Iowait: 10}, "windows", 0, false},
+		{"busy went back while total grew", cpu.TimesStat{User: 5, System: 10, Idle: 120, Iowait: 10, Guest: 5}, "linux", 0, false},
+		{"counter reset", cpu.TimesStat{User: 1, System: 1, Idle: 5}, "linux", 0, false},
+		{"clamp over 100", cpu.TimesStat{User: 40, System: 10, Idle: 80, Iowait: 0, Guest: 5}, "linux", 100, true},
+		{"nan omitted", cpu.TimesStat{User: nan(), Idle: 100}, "linux", 0, false},
+		{"inf omitted", cpu.TimesStat{User: inf(), Idle: 100}, "linux", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := coreBusyPercent(t1, tc.t2, tc.goos)
+			if ok != tc.ok || got != tc.want {
+				t.Errorf("coreBusyPercent = (%v, %v), want (%v, %v)", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+func TestCoreBusyPercentIdleDespiteRounding(t *testing.T) {
+	// With these counters total - idle - iowait drops by 2 ns although only
+	// Idle advanced: the core is idle, its counters did not go backwards.
+	t1 := cpu.TimesStat{User: 43279.14, System: 15426.74, Idle: 1.670708295e+07, Iowait: 7997.59, Softirq: 3418.89}
+	t2 := t1
+	t2.Idle += 60
+	if got, ok := coreBusyPercent(t1, t2, "linux"); !ok || got != 0 {
+		t.Errorf("coreBusyPercent = (%v, %v), want (0, true)", got, ok)
+	}
+}
+
+func TestParseCoreIndex(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		idx  int
+		ok   bool
+	}{
+		{"cpu0", 0, true},
+		{"cpu3", 3, true},
+		{"cpu63", 63, true},
+		{"cpu64", 64, true},
+		{"cpu-total", 0, false},
+		{"cpu", 0, false},
+		{"cpu-1", 0, false},
+		{"cpu+1", 0, false},
+		{"cpu01", 0, false},
+		{"core0", 0, false},
+		{"cpu3a", 0, false},
+		{"", 0, false},
+	} {
+		idx, ok := parseCoreIndex(tc.name)
+		if idx != tc.idx || ok != tc.ok {
+			t.Errorf("parseCoreIndex(%q) = (%d, %v), want (%d, %v)", tc.name, idx, ok, tc.idx, tc.ok)
+		}
+	}
+}
+
+func cpuStat(name string, busy, idle float64) cpu.TimesStat {
+	return cpu.TimesStat{CPU: name, User: busy, Idle: idle}
+}
+
+func TestSystemProbePerCore(t *testing.T) {
+	type coreStep struct {
+		ts  []cpu.TimesStat
+		err error
+	}
+	scripted := func(totals []cpu.TimesStat, cores []coreStep, warmUp bool) (*systemProbe, *int, *int) {
+		var totalCalls, coreCalls int
+		readTotal := func(context.Context) (cpu.TimesStat, error) {
+			i := totalCalls
+			totalCalls++
+			if i >= len(totals) {
+				i = len(totals) - 1
+			}
+			return totals[i], nil
+		}
+		readCores := func(context.Context) ([]cpu.TimesStat, error) {
+			i := coreCalls
+			coreCalls++
+			if i >= len(cores) {
+				i = len(cores) - 1
+			}
+			return cores[i].ts, cores[i].err
+		}
+		var p *systemProbe
+		if warmUp {
+			p = newSystemProbe(cgroupProbe{}, readTotal, readCores)
+		} else {
+			p = &systemProbe{readCPUTotal: readTotal, readCPUPerCore: readCores}
+		}
+		p.goos = "linux"
+		p.noWait = true
+		return p, &totalCalls, &coreCalls
+	}
+	wantCores := func(t *testing.T, got, want []CoreUsage) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("Cores = %+v, want %+v", got, want)
+		}
+	}
+
+	t.Run("deltas and warm-up", func(t *testing.T) {
+		p, totalCalls, coreCalls := scripted(
+			[]cpu.TimesStat{cpuStat("cpu-total", 100, 100), cpuStat("cpu-total", 150, 150)},
+			[]coreStep{
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 10, 90), cpuStat("cpu1", 20, 80), cpuStat("cpu2", 50, 50)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 35, 165), cpuStat("cpu1", 95, 105), cpuStat("cpu2", 50, 150)}},
+			},
+			true,
+		)
+		if *totalCalls != 1 || *coreCalls != 1 {
+			t.Fatalf("warm-up calls = (%d, %d), want (1, 1)", *totalCalls, *coreCalls)
+		}
+		u, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Percent != 50 {
+			t.Errorf("Percent = %v, want 50", u.Percent)
+		}
+		wantCores(t, u.Cores, []CoreUsage{{Index: 0, Percent: 25}, {Index: 1, Percent: 75}, {Index: 2, Percent: 0}})
+	})
+
+	t.Run("core missing in previous sample", func(t *testing.T) {
+		p, _, _ := scripted(
+			[]cpu.TimesStat{
+				cpuStat("cpu-total", 0, 100),
+				cpuStat("cpu-total", 50, 150),
+				cpuStat("cpu-total", 100, 200),
+			},
+			[]coreStep{
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 0, 100)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 40, 160), cpuStat("cpu1", 10, 90)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 60, 240), cpuStat("cpu1", 90, 110)}},
+			},
+			true,
+		)
+		u1, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u1.Cores, []CoreUsage{{Index: 0, Percent: 40}})
+		u2, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u2.Cores, []CoreUsage{{Index: 0, Percent: 20}, {Index: 1, Percent: 80}})
+	})
+
+	t.Run("core vanishes and returns", func(t *testing.T) {
+		p, _, _ := scripted(
+			[]cpu.TimesStat{
+				cpuStat("cpu-total", 0, 100),
+				cpuStat("cpu-total", 50, 150),
+				cpuStat("cpu-total", 100, 200),
+				cpuStat("cpu-total", 150, 250),
+			},
+			[]coreStep{
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 0, 100), cpuStat("cpu1", 10, 90)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 50, 150)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 100, 200), cpuStat("cpu1", 20, 180)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 125, 275), cpuStat("cpu1", 80, 220)}},
+			},
+			true,
+		)
+		u1, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u1.Cores, []CoreUsage{{Index: 0, Percent: 50}})
+		// Core 1 returned after being absent in round 1: omitted here, never
+		// compared against the stale round 0 baseline.
+		u2, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u2.Cores, []CoreUsage{{Index: 0, Percent: 50}})
+		u3, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u3.Cores, []CoreUsage{{Index: 0, Percent: 25}, {Index: 1, Percent: 60}})
+	})
+
+	t.Run("counter reset, no time passed, idle and clamp", func(t *testing.T) {
+		p, _, _ := scripted(
+			[]cpu.TimesStat{cpuStat("cpu-total", 100, 100), cpuStat("cpu-total", 150, 150)},
+			[]coreStep{
+				{ts: []cpu.TimesStat{
+					cpuStat("cpu0", 10, 90),                       // idle next
+					cpuStat("cpu1", 20, 80),                       // no time passed
+					cpuStat("cpu2", 50, 50),                       // counter reset
+					cpuStat("cpu3", 50, 50),                       // busy went back
+					{CPU: "cpu4", User: 10, Idle: 80, Iowait: 20}, // clamp > 100
+				}},
+				{ts: []cpu.TimesStat{
+					cpuStat("cpu0", 10, 190),
+					cpuStat("cpu1", 20, 80),
+					cpuStat("cpu2", 10, 10),
+					cpuStat("cpu3", 40, 160),
+					{CPU: "cpu4", User: 50, Idle: 80, Iowait: 0},
+				}},
+			},
+			true,
+		)
+		u, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u.Cores, []CoreUsage{{Index: 0, Percent: 0}, {Index: 4, Percent: 100}})
+	})
+
+	t.Run("cap at 64 with gap in core numbers", func(t *testing.T) {
+		p, _, _ := scripted(
+			[]cpu.TimesStat{cpuStat("cpu-total", 100, 100), cpuStat("cpu-total", 160, 140)},
+			[]coreStep{
+				{ts: []cpu.TimesStat{
+					cpuStat("cpu0", 0, 100),
+					cpuStat("cpu2", 0, 100),
+					cpuStat("cpu63", 0, 100),
+					cpuStat("cpu64", 0, 100),
+					cpuStat("cpu65", 0, 100),
+				}},
+				{ts: []cpu.TimesStat{
+					cpuStat("cpu0", 10, 190),
+					cpuStat("cpu2", 20, 180),
+					cpuStat("cpu63", 63, 137),
+					cpuStat("cpu64", 99, 101),
+					cpuStat("cpu65", 99, 101),
+				}},
+			},
+			true,
+		)
+		u, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Percent != 60 {
+			t.Errorf("Percent = %v, want 60", u.Percent)
+		}
+		wantCores(t, u.Cores, []CoreUsage{{Index: 0, Percent: 10}, {Index: 2, Percent: 20}, {Index: 63, Percent: 63}})
+	})
+
+	t.Run("names in another order", func(t *testing.T) {
+		p, _, _ := scripted(
+			[]cpu.TimesStat{cpuStat("cpu-total", 0, 100), cpuStat("cpu-total", 25, 175)},
+			[]coreStep{
+				{ts: []cpu.TimesStat{
+					cpuStat("cpu3", 0, 100),
+					cpuStat("cpu0", 0, 100),
+					cpuStat("cpu10", 0, 100),
+					cpuStat("cpu2", 0, 100),
+					cpuStat("cpu-total", 0, 100),
+				}},
+				{ts: []cpu.TimesStat{
+					cpuStat("cpu10", 40, 160),
+					cpuStat("cpu2", 20, 180),
+					cpuStat("cpu3", 30, 170),
+					cpuStat("cpu0", 10, 190),
+				}},
+			},
+			true,
+		)
+		u, err := p.CPU(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCores(t, u.Cores, []CoreUsage{
+			{Index: 0, Percent: 10},
+			{Index: 2, Percent: 20},
+			{Index: 3, Percent: 30},
+			{Index: 10, Percent: 40},
+		})
+	})
+
+	t.Run("per-core read error keeps aggregate and recovers", func(t *testing.T) {
+		p, _, _ := scripted(
+			[]cpu.TimesStat{
+				cpuStat("cpu-total", 0, 100),
+				cpuStat("cpu-total", 50, 150),
+				cpuStat("cpu-total", 75, 225),
+				cpuStat("cpu-total", 150, 250),
+			},
+			[]coreStep{
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 0, 100), cpuStat("cpu1", 0, 100)}},
+				{err: errors.New("per-core boom")},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 10, 190), cpuStat("cpu1", 20, 180)}},
+				{ts: []cpu.TimesStat{cpuStat("cpu0", 90, 210), cpuStat("cpu1", 90, 210)}},
+			},
+			true,
+		)
+		// Round 1: per-core read fails; aggregate still returned without cores.
+		u1, err := p.CPU(context.Background(), true)
+		if err != nil || u1.Percent != 50 || len(u1.Cores) != 0 {
+			t.Fatalf("round 1 = %+v, %v, want 50%% and no cores", u1, err)
+		}
+		// Round 2: per-core read works again, captures baseline for the next
+		// window instead of mixing round 0's per-core counters with round 1's total.
+		u2, err := p.CPU(context.Background(), true)
+		if err != nil || u2.Percent != 25 || len(u2.Cores) != 0 {
+			t.Fatalf("round 2 = %+v, %v, want 25%% and no cores", u2, err)
+		}
+		// Round 3: full recovery on the same window as the aggregate.
+		u3, err := p.CPU(context.Background(), true)
+		if err != nil || u3.Percent != 75 {
+			t.Fatalf("round 3 = %+v, %v, want 75%%", u3, err)
+		}
+		wantCores(t, u3.Cores, []CoreUsage{{Index: 0, Percent: 80}, {Index: 1, Percent: 70}})
+	})
+
+	t.Run("per_core false gives none and reads none", func(t *testing.T) {
+		p, _, coreCalls := scripted(
+			[]cpu.TimesStat{
+				cpuStat("cpu-total", 0, 100),
+				cpuStat("cpu-total", 40, 160),
+				cpuStat("cpu-total", 70, 230),
+			},
+			[]coreStep{{err: errors.New("must not be called")}},
+			false,
+		)
+		u1, err := p.CPU(context.Background(), false)
+		if err != nil || u1.Percent != 40 || len(u1.Cores) != 0 {
+			t.Fatalf("round 1 = %+v, %v, want 40%% and no cores", u1, err)
+		}
+		u2, err := p.CPU(context.Background(), false)
+		if err != nil || u2.Percent != 30 || len(u2.Cores) != 0 {
+			t.Fatalf("round 2 = %+v, %v, want 30%% and no cores", u2, err)
+		}
+		if *coreCalls != 0 {
+			t.Errorf("per-core reader called %d times, want 0", *coreCalls)
+		}
+	})
+}
+
+func TestCPUPerCoreCollector(t *testing.T) {
+	probe := &fakeProbe{
+		cpu: CPUUsage{
+			Percent: 40,
+			Cores: []CoreUsage{
+				{Index: 0, Percent: 100},
+				{Index: 1, Percent: 15.5},
+				{Index: 10, Percent: 98},
+			},
+		},
+	}
+	res, err := NewCPU(cpuCfg("srv-1/cpu", true), probe).Collect(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Aggregate is below warn (85%), so high core values must not raise cpu:usage.
+	if issues := checkResult(t, res, "srv-1/cpu"); len(issues) != 0 {
+		t.Errorf("issues = %+v, want none", issues)
+	}
+	if !slices.Equal(probe.cpuCalls, []bool{true}) {
+		t.Errorf("cpuCalls = %v, want [true]", probe.cpuCalls)
+	}
+	wantNames := []string{
+		"cpu_usage_percent",
+		"cpu_core_0_usage_percent",
+		"cpu_core_1_usage_percent",
+		"cpu_core_10_usage_percent",
+	}
+	wantVals := []float64{40, 100, 15.5, 98}
+	if len(res.Metrics) != len(wantNames) {
+		t.Fatalf("metrics = %+v, want %d samples", res.Metrics, len(wantNames))
+	}
+	for i, m := range res.Metrics {
+		if m.MetricName != wantNames[i] || m.Value != wantVals[i] || m.SourceID != "srv-1/cpu" {
+			t.Errorf("metric[%d] = %+v, want %s=%v on srv-1/cpu", i, m, wantNames[i], wantVals[i])
+		}
+	}
+
+	// Aggregate at critical raises cpu:usage regardless of an idle core, and
+	// still emits only that single issue.
+	probeCrit := &fakeProbe{
+		cpu: CPUUsage{
+			Percent: 95,
+			Cores:   []CoreUsage{{Index: 0, Percent: 0}, {Index: 1, Percent: 100}},
+		},
+	}
+	resCrit, err := NewCPU(cpuCfg("srv-1/cpu", true), probeCrit).Collect(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues := checkResult(t, resCrit, "srv-1/cpu")
+	if o, ok := issues["cpu:usage"]; !ok || len(issues) != 1 || o.Severity != protocol.SeverityCritical {
+		t.Errorf("issues = %+v, want single critical cpu:usage", issues)
+	}
+
+	// per_core: false passes false to the probe and emits only the aggregate.
+	probeOff := &fakeProbe{
+		cpu: CPUUsage{
+			Percent: 40,
+			Cores:   []CoreUsage{{Index: 0, Percent: 100}},
+		},
+	}
+	resOff, err := NewCPU(cpuCfg("srv-1/cpu", false), probeOff).Collect(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkResult(t, resOff, "srv-1/cpu")
+	if !slices.Equal(probeOff.cpuCalls, []bool{false}) {
+		t.Errorf("cpuCalls = %v, want [false]", probeOff.cpuCalls)
+	}
+	if got := metricValues(resOff); len(got) != 1 || got["cpu_usage_percent"] != 40 {
+		t.Errorf("metrics with per_core=false = %v, want only cpu_usage_percent", got)
+	}
+}
+
 func TestSystemProbeSmoke(t *testing.T) {
-	// The real probe works on this OS (no WMI, no cgo) and CPUPercent waits
-	// for a minimum window instead of returning a noisy first value.
+	// The real probe works on this OS (no WMI, no cgo) and CPU waits for a
+	// minimum window instead of returning a noisy first value.
 	p := NewSystemProbe()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	pct, err := p.CPUPercent(ctx)
-	if err != nil || pct < 0 || pct > 100 {
-		t.Fatalf("CPUPercent = %v, %v", pct, err)
+	u, err := p.CPU(ctx, true)
+	if err != nil || u.Percent < 0 || u.Percent > 100 {
+		t.Fatalf("CPU = %+v, %v", u, err)
 	}
-	// Right after a sample the window has not passed, so CPUPercent waits
-	// and honours a cancelled context.
+	if p.(*systemProbe).cg.cpus > 0 {
+		if len(u.Cores) != 0 {
+			t.Fatalf("CPU cores under container limit = %+v, want none", u.Cores)
+		}
+	} else {
+		for i, c := range u.Cores {
+			if c.Index < 0 || c.Index >= maxPerCoreCPU || c.Percent < 0 || c.Percent > 100 {
+				t.Fatalf("core %d invalid: %+v", i, c)
+			}
+			if i > 0 && c.Index <= u.Cores[i-1].Index {
+				t.Fatalf("cores not ascending: %+v", u.Cores)
+			}
+		}
+	}
+	// Right after a sample the window has not passed, so CPU waits and
+	// honours a cancelled context.
 	cancelled, stop := context.WithCancel(context.Background())
 	stop()
-	if _, err := p.CPUPercent(cancelled); !errors.Is(err, context.Canceled) {
-		t.Errorf("CPUPercent(cancelled) error = %v, want context.Canceled", err)
+	if _, err := p.CPU(cancelled, true); !errors.Is(err, context.Canceled) {
+		t.Errorf("CPU(cancelled) error = %v, want context.Canceled", err)
 	}
 	m, err := p.Memory(ctx)
 	if err != nil || m.TotalBytes == 0 {

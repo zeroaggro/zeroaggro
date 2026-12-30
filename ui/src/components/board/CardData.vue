@@ -14,6 +14,7 @@ import {
   breakdownTotal,
   cardPresets,
   chartSeries,
+  CORE_FAMILY,
   describeBoardError,
   distributionFigures,
   metricName,
@@ -107,7 +108,7 @@ const when = computed(() => (spec.value?.agg === 'latest' ? 'newest sample' : wi
   <p v-else-if="!first || !spec" class="sc-sub sc-none" data-testid="card-empty">Nothing to show.</p>
   <KpiBody v-else-if="kind === 'kpi'" :data="data" :series="first" :spec="spec" :window="window" />
   <template v-else-if="kind === 'breakdown'">
-    <p class="sc-sub sc-lead">{{ what }} · {{ when }}<template v-if="total"> · <b data-testid="breakdown-total">{{ total }}</b> in total</template></p>
+    <p class="sc-sub sc-lead">{{ what }} · {{ when }}<template v-if="spec?.metric === CORE_FAMILY && rows.length === 10"> · Top 10 cores</template><template v-if="total"> · <b data-testid="breakdown-total">{{ total }}</b> in total</template></p>
     <div class="sc-body">
       <ul v-if="rows.length" class="bd" data-testid="breakdown-rows">
         <li v-for="r in rows" :key="r.id" class="bd-row" :class="{ 'bd-other': r.other, plain: !r.share }">

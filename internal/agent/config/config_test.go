@@ -60,7 +60,7 @@ func TestDefaults(t *testing.T) {
 			t.Errorf("%s interval = %s, want 60s", name, d)
 		}
 	}
-	if !cfg.CPU.Enabled || cfg.CPU.SourceID != "box/cpu" || cfg.CPU.Warn != 85 || cfg.CPU.Critical != 95 {
+	if !cfg.CPU.Enabled || cfg.CPU.SourceID != "box/cpu" || cfg.CPU.Warn != 85 || cfg.CPU.Critical != 95 || !cfg.CPU.PerCore {
 		t.Errorf("cpu = %+v", cfg.CPU)
 	}
 	if !cfg.Memory.Enabled || cfg.Memory.SourceID != "box/memory" || cfg.Memory.Warn != 85 || cfg.Memory.Critical != 95 {
@@ -130,6 +130,9 @@ func TestExampleFileParses(t *testing.T) {
 	}
 	if !strings.HasSuffix(string(cfg.LocalJSON[0].SourceID), "/json/minecraft") {
 		t.Errorf("json source = %q", cfg.LocalJSON[0].SourceID)
+	}
+	if !cfg.CPU.PerCore {
+		t.Errorf("example cpu.per_core = false, want true")
 	}
 	// The example's update block spells out the defaults.
 	if def := mustParse(t, minimal).Update; cfg.Update != def {
@@ -239,6 +242,9 @@ func TestRejects(t *testing.T) {
 	}{
 		{"unknown field", minimal + "primary_tokn: x\n", "box", []string{"primary_tokn", "not found"}},
 		{"unknown nested field", minimal + "cpu: {warn: 1}\n", "box", []string{"warn"}},
+		{"per_core under memory", minimal + "memory: {per_core: true}\n", "box", []string{"per_core", "not found"}},
+		{"per_core under disk", minimal + "disk: {per_core: false}\n", "box", []string{"per_core", "not found"}},
+		{"per_core non-bool", minimal + "cpu: {per_core: 3}\n", "box", []string{"cannot unmarshal"}},
 		{"missing token", "primary_url: https://a.example\n", "box", []string{"primary_token", "required"}},
 		{"bad url scheme", "primary_url: ftp://a.example\nprimary_token: t\n", "box", []string{"primary_url", "http or https"}},
 		{"relative url", "primary_url: /api\nprimary_token: t\n", "box", []string{"primary_url"}},
@@ -283,6 +289,26 @@ func TestRejects(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { parseErr(t, tc.yaml, tc.osHost, tc.want...) })
+	}
+}
+
+func TestCPUPerCore(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		yaml string
+		want bool
+	}{
+		{"default", minimal, true},
+		{"cpu block without per_core", minimal + "cpu: {warn_percent: 80}\n", true},
+		{"explicit true", minimal + "cpu: {per_core: true}\n", true},
+		{"explicit false", minimal + "cpu: {per_core: false}\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := mustParse(t, tc.yaml)
+			if cfg.CPU.PerCore != tc.want {
+				t.Errorf("CPU.PerCore = %v, want %v", cfg.CPU.PerCore, tc.want)
+			}
+		})
 	}
 }
 
