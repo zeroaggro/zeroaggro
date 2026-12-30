@@ -92,9 +92,9 @@ type channelState struct {
 }
 
 // NewFeedCache validates opts and returns a cache. With no trusted key
-// (TrustedKeys is empty until release keys are committed) it logs that
-// once and returns an idle cache: Run and Refresh make no request and
-// Snapshot stays empty, so every channel stays unknown to Evaluate.
+// it logs a warning once and returns an idle cache. Run and Refresh make
+// no requests and Snapshot stays empty, so every channel stays unknown
+// to Evaluate.
 func NewFeedCache(opts FeedOptions) (*FeedCache, error) {
 	interval := opts.Interval
 	switch {

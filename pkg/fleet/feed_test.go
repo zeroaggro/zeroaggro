@@ -454,15 +454,14 @@ func TestFeedCacheIdleWithoutKeys(t *testing.T) {
 	}
 }
 
-// The compiled-in keys are empty until release keys are committed; a
-// cache with Keys nil then is idle too.
+// With Keys nil the cache checks the feed using the built-in release keys,
+// which must reject the fixture's signature.
 func TestFeedCacheDefaultKeys(t *testing.T) {
 	f := newFixture(t, func(o *fleet.FeedOptions) { o.Keys = nil })
 	f.publish(update.ChannelStable, "v1.4.0", 1)
 	f.cache.Refresh(context.Background())
-	idle := len(update.TrustedKeys()) == 0
-	if got := f.transport.requests.Load() == 0; got != idle {
-		t.Fatalf("no requests = %v, want %v (trusted keys: %d)", got, idle, len(update.TrustedKeys()))
+	if f.transport.requests.Load() == 0 {
+		t.Fatal("no feed requests with the default keys")
 	}
 	checkVersions(t, f.cache.Snapshot(), "", "")
 }

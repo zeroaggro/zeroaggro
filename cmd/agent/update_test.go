@@ -135,13 +135,13 @@ func TestAgentWiresTheUpdater(t *testing.T) {
 	}
 
 	// First start: the updater creates its private state directory, the
-	// status rides along (this test binary trusts no release key).
+	// status is idle until the first scheduled feed check.
 	stop, logs := startAgent(t, "-config", cfg)
 	defer stop()
 	rc.logs = logs
 	rc.waitFor(t, "a heartbeat with an update status", func(b protocol.Batch) bool {
 		u := b.Heartbeat.Update
-		return u != nil && u.Mode == protocol.UpdateModeNotify && u.State == protocol.UpdateStateError && u.LastError == "no_trusted_keys"
+		return u != nil && u.Mode == protocol.UpdateModeNotify && u.State == protocol.UpdateStateIdle && u.LastError == ""
 	})
 	rc.waitFor(t, "a snapshot of unit-host/update", func(b protocol.Batch) bool {
 		for _, s := range b.Snapshots {

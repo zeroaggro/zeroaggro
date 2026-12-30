@@ -110,7 +110,8 @@ func TestVerifySignatures(t *testing.T) {
 			env.Signatures = []wireSig{{KeyID: cur.pub.ID, Sig: base64.StdEncoding.EncodeToString(ed25519.Sign(cur.priv, payload))}}
 			return marshal(t, env)
 		}, trust(cur), update.ErrInvalidSignature},
-		{"no trusted keys (compiled-in list)", func() []byte { return sign(t, m, cur) }, update.TrustedKeys(), update.ErrInvalidSignature},
+		{"compiled-in keys reject a test key", func() []byte { return sign(t, m, cur) }, update.TrustedKeys(), update.ErrInvalidSignature},
+		{"empty keys", func() []byte { return sign(t, m, cur) }, []update.PublicKey{}, update.ErrInvalidSignature},
 		{"nil keys", func() []byte { return sign(t, m, cur) }, nil, update.ErrInvalidSignature},
 		{"trusted key with a wrong ID is unusable", func() []byte { return sign(t, m, cur) },
 			[]update.PublicKey{{ID: other.pub.ID, Key: cur.pub.Key}}, update.ErrInvalidSignature},
@@ -128,9 +129,6 @@ func TestVerifySignatures(t *testing.T) {
 			_, _, err := update.Verify(tt.env(), update.ChannelStable, tt.trust, update.State{}, t0)
 			checkErr(t, err, tt.want)
 		})
-	}
-	if len(update.TrustedKeys()) != 0 {
-		t.Log("TrustedKeys() is not empty: the fail-closed case above ran against the real keys")
 	}
 }
 

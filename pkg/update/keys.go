@@ -9,13 +9,13 @@ import (
 )
 
 // The release signing public keys clients trust (ADR 0009 "Keys"), as
-// standard base64 of the 32-byte Ed25519 public key. current is the key on
-// the signing runner, next its offline successor. An empty slot is skipped;
+// standard base64 of the 32-byte Ed25519 public key. current is the active
+// signing key, next its offline successor. An empty slot is skipped;
 // with both empty, every check fails closed with ErrInvalidSignature.
 // TestTrustedKeysValid fails on a malformed or duplicate non-empty slot.
 const (
-	currentKey = ""
-	nextKey    = ""
+	currentKey = "vvBBAF7HS+3sEQOgXztkPwWTSjoyHdq+L2hYcdJsxv8="
+	nextKey    = "bhLEO+CFQKwHUGQE2v5LWWrl0DSpb1/antEKVPBwRfw="
 )
 
 // keySlot is one named trusted-key slot.
@@ -41,8 +41,7 @@ func KeyID(pub ed25519.PublicKey) string {
 }
 
 // TrustedKeys returns the release keys compiled into this binary (keys.go).
-// It is empty until real keys are committed, so verification fails closed.
-// A malformed slot is skipped (fewer trusted keys, never more).
+// Malformed slots are skipped. Verification fails closed without a usable key.
 func TrustedKeys() []PublicKey {
 	keys, _ := parseKeySlots(trustedKeySlots)
 	return keys

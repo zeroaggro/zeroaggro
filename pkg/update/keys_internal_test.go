@@ -7,25 +7,25 @@ import (
 	"testing"
 )
 
-// TestTrustedKeysValid fails when a non-empty slot in keys.go is malformed
-// or duplicates another one, so a bad key commit cannot ship silently.
+// Pin the release key IDs in rotation order. A drill build may append a
+// throwaway key after these two slots.
 func TestTrustedKeysValid(t *testing.T) {
-	keys, err := parseKeySlots(trustedKeySlots)
-	if err != nil {
+	if _, err := parseKeySlots(trustedKeySlots); err != nil {
 		t.Fatal(err)
 	}
-	want := 0
-	for _, s := range trustedKeySlots {
-		if s.b64 != "" {
-			want++
-		}
+	keys := TrustedKeys()
+	want := [...]string{"cb6d9480b62ae519", "638acae7f38b3fbc"}
+	wantCount := len(want)
+	if len(trustedKeySlots) == 3 && trustedKeySlots[2].b64 != "" {
+		wantCount++
 	}
-	if got := len(TrustedKeys()); got != want || len(keys) != want {
-		t.Fatalf("TrustedKeys() has %d keys, want %d", got, want)
+	if len(keys) != wantCount {
+		t.Fatalf("TrustedKeys() has %d keys, want %d", len(keys), wantCount)
 	}
-	for _, k := range keys {
-		if k.ID != KeyID(k.Key) {
-			t.Errorf("key %s: ID does not match KeyID", k.ID)
+	for i, id := range want {
+		k := keys[i]
+		if len(k.Key) != ed25519.PublicKeySize || k.ID != id || k.ID != KeyID(k.Key) {
+			t.Errorf("slot %s: got %d bytes and ID %q, want %d bytes and ID %q", trustedKeySlots[i].name, len(k.Key), k.ID, ed25519.PublicKeySize, id)
 		}
 	}
 }

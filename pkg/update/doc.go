@@ -10,8 +10,9 @@
 // "zeroaggro/release-manifest/v1\x00" || payload. Verify checks the
 // signatures over the exact payload bytes before decoding them; one valid
 // signature by a trusted key suffices and signatures by unknown key IDs are
-// ignored. The trusted keys are compiled in (TrustedKeys, keys.go); while
-// none are configured every check fails closed with ErrInvalidSignature.
+// ignored. TrustedKeys returns the current and next release keys compiled
+// into the binary. Without a trusted key, Verify fails closed with
+// ErrInvalidSignature.
 // The manifest binds version, commit, protocol range, artifacts (URL,
 // SHA-256, size per component/os/arch) and image digests under that one
 // signature, and expires at most 45 days after it was issued.

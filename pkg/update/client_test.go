@@ -83,14 +83,12 @@ func TestCheckRejects(t *testing.T) {
 	feed.Publish(m)
 	env := sign(t, m, newKey(t))
 
-	t.Run("default keys fail closed", func(t *testing.T) {
+	t.Run("default keys reject the test feed", func(t *testing.T) {
 		c := newClient(t, update.Options{FeedBaseURL: feed.BaseURL(), Channel: update.ChannelStable, HTTPClient: feed.HTTPClient()})
 		_, st, err := c.Check(context.Background(), update.State{LastSerial: 3})
-		if len(update.TrustedKeys()) == 0 {
-			checkErr(t, err, update.ErrInvalidSignature)
-			if st.LastSerial != 3 {
-				t.Fatalf("on error the state must be prev, got %+v", st)
-			}
+		checkErr(t, err, update.ErrInvalidSignature)
+		if st.LastSerial != 3 {
+			t.Fatalf("on error the state must be prev, got %+v", st)
 		}
 	})
 	t.Run("empty key list fails closed", func(t *testing.T) {
