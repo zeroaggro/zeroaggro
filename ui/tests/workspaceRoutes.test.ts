@@ -15,7 +15,10 @@ import { deferred, fakeProject, lifecycleCloud, mountLifecycle } from './project
 const T = (id: string) => `[data-testid="${id}"]`;
 const demo = async (path: string) => track(await mountApp(path, createFixtureApi()));
 
-beforeEach(resetSingletons);
+beforeEach(() => {
+  localStorage.clear();
+  resetSingletons();
+});
 afterEach(() => {
   unmountAll();
   unmountView();
@@ -93,6 +96,27 @@ describe('workspace addresses', () => {
 });
 
 describe('Apps list', () => {
+  it('remembers the last starter card choice across reopen and across both forms', async () => {
+    localStorage.setItem('zeroaggro.starterCard', 'unreadable');
+    const { wrapper, router } = await demo('/home/devices');
+    const option = () => wrapper.get<HTMLInputElement>(T('starter-card'));
+    await wrapper.get(T('add-device')).trigger('click');
+    expect(option().element.checked).toBe(true);
+    expect(localStorage.getItem('zeroaggro.starterCard')).toBe('unreadable');
+    await option().setValue(false);
+    await wrapper.get(T('drawer-close')).trigger('click');
+    await wrapper.get(T('add-device')).trigger('click');
+    expect(option().element.checked).toBe(false);
+    await wrapper.get(T('drawer-close')).trigger('click');
+
+    await router.push('/home/apps');
+    await settle();
+    await wrapper.get(T('add-app')).trigger('click');
+    expect(option().element.checked).toBe(false);
+    await option().setValue(true);
+    expect(localStorage.getItem('zeroaggro.starterCard')).toBe('true');
+  });
+
   it('shows every app and opens one, and comes back', async () => {
     const { wrapper, router } = await demo('/game/apps');
     expect(wrapper.findAll(`${T('app-grid')} a`).map((a) => a.attributes('href'))).toEqual(['/game/apps/app_starfall', '/game/apps/app_demo']);

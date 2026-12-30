@@ -148,7 +148,8 @@ describe('an app', () => {
     await until(() => has(w, 'card-drawer'));
     await click(w, T('card-cancel'));
     expect(await stats(ctx)).toEqual(after);
-  });
+    // Opens the drawer three times: 2 s on an idle runner, close to the default 5 s on a busy one.
+  }, 20_000);
 
   /** The events explorer of Starfall, ready to pin events that no stat reads yet. */
   async function events() {

@@ -9,6 +9,7 @@ import { buildApi } from '../src/api';
 import { createFixtureApi } from '../src/api/fixture';
 import type { ProjectRole } from '../src/api/types';
 import { FIRST_EVENT_POLL_MS } from '../src/composables/live';
+import { invalidateQueries } from '../src/queries/cache';
 import { adrError, adrNeverSeenNode, adrNode, adrProjects, fakeServer, json, signedIn } from './adrFixtures';
 import { noContent, track, unmountAll } from './authHarness';
 import { mountApp, mountRoot, resetSingletons, settle } from './helpers';
@@ -27,9 +28,13 @@ async function click(w: VueWrapper, id: string) {
 }
 const demo = async (path: string, ctx = createFixtureApi()) => track(await mountApp(path, ctx));
 
-beforeEach(resetSingletons);
+beforeEach(() => {
+  localStorage.clear();
+  resetSingletons();
+});
 afterEach(() => {
   unmountAll();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -122,6 +127,10 @@ describe('Add device', () => {
     const { wrapper, router } = await mountLifecycle(server, '/home/devices');
     await click(wrapper, 'add-device');
     expect(wrapper.find(T('kind-agent')).attributes('aria-checked')).toBe('true');
+    const starter = wrapper.get<HTMLInputElement>(T('starter-card'));
+    expect(starter.element.checked).toBe(true);
+    expect(starter.attributes('aria-describedby')).toBe(wrapper.get(T('starter-card-hint')).attributes('id'));
+    expect(text(wrapper, 'starter-card-hint')).toBe('Adds Fleet Health (if missing) and a CPU & RAM chart on first check-in.');
 
     await click(wrapper, 'create-device');
     await wrapper.find(`${T('add-device-drawer')} form`).trigger('submit');
@@ -131,7 +140,8 @@ describe('Add device', () => {
     await wrapper.find(T('device-name')).setValue(' vps-prod-01 ');
     await wrapper.find(`${T('add-device-drawer')} form`).trigger('submit');
     await settle();
-    expect(server.sent('POST', AGENTS)).toEqual([{ name: 'vps-prod-01', kind: 'agent' }]);
+    expect(server.sent('POST', AGENTS)).toEqual([{ name: 'vps-prod-01', kind: 'agent', add_starter_card: true }]);
+    expect(localStorage.getItem('zeroaggro.starterCard')).toBeNull();
     expect(has(wrapper, 'add-device-drawer')).toBe(false);
 
     expect(text(wrapper, 'device-token')).toBe(TOKEN);
@@ -166,10 +176,11 @@ describe('Add device', () => {
     await wrapper.find(T('kind-agent')).trigger('keydown', { key: 'ArrowDown' });
     await settle();
     expect(wrapper.find(T('kind-relay')).attributes('aria-checked')).toBe('true');
+    expect(text(wrapper, 'starter-card-hint')).toBe('Adds Fleet Health if missing.');
     await wrapper.find(T('device-name')).setValue('home-relay-01');
     await wrapper.find(`${T('add-device-drawer')} form`).trigger('submit');
     await settle();
-    expect(server.sent('POST', AGENTS)).toEqual([{ name: 'home-relay-01', kind: 'relay' }]);
+    expect(server.sent('POST', AGENTS)).toEqual([{ name: 'home-relay-01', kind: 'relay', add_starter_card: true }]);
     expect(wrapper.findAll(`${T('token-drawer')} [role="tab"]`).map((t) => t.text())).toEqual(['relay.json', 'Token file']);
     expect(text(wrapper, 'setup-code')).toContain('"token_file": "/etc/zeroaggro/cloud-token"');
     expect(text(wrapper, 'setup-code')).not.toContain(TOKEN);
@@ -177,6 +188,41 @@ describe('Add device', () => {
     await click(wrapper, 'setup-linux');
     expect(text(wrapper, 'setup-code')).toContain('/etc/zeroaggro/cloud-token');
     expect(text(wrapper, 'setup-code')).not.toContain(TOKEN);
+  });
+
+  it.each(['viewer', 'relay'])('drops the option and its field if board access changes to %s while open', async (mode) => {
+    const ctx = createFixtureApi();
+    const create = vi.spyOn(ctx.agents, 'createAgent').mockRejectedValue(new Error('Access changed'));
+    const { wrapper } = await demo('/home/devices', ctx);
+    await click(wrapper, 'add-device');
+    expect(has(wrapper, 'starter-card')).toBe(true);
+    if (mode === 'relay') ctx.demo!.setConnectionMode('relay');
+    else {
+      const projects = await ctx.client.listProjects();
+      vi.spyOn(ctx.client, 'listProjects').mockResolvedValue(projects.map((p) => ({ ...p, role: 'viewer' as const })));
+    }
+    invalidateQueries();
+    await settle();
+    expect(has(wrapper, 'starter-card')).toBe(false);
+    await wrapper.get(T('device-name')).setValue('host');
+    await wrapper.get(`${T('add-device-drawer')} form`).trigger('submit');
+    await settle();
+    expect(create.mock.calls).toEqual([['home', { name: 'host', kind: 'agent' }]]);
+  });
+
+  it('keeps an unticked choice for this submission even with storage blocked', async () => {
+    const server = deviceCloud();
+    const { wrapper } = await mountLifecycle(server, '/home/devices');
+    const blocked = () => { throw new Error('Storage blocked'); };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    await click(wrapper, 'add-device');
+    const starter = wrapper.get<HTMLInputElement>(T('starter-card'));
+    expect(starter.element.checked).toBe(true);
+    await starter.setValue(false);
+    await wrapper.get(T('device-name')).setValue('private');
+    await wrapper.get(`${T('add-device-drawer')} form`).trigger('submit');
+    await settle();
+    expect(server.sent('POST', AGENTS)).toEqual([{ name: 'private', kind: 'agent' }]);
   });
 
   it('copies the token, keeps it through a scrim click and forgets it when done', async () => {
@@ -352,7 +398,7 @@ describe('Manage token', () => {
 
 describe('device permissions', () => {
   const nothingToManage = (w: VueWrapper) => {
-    for (const id of ['add-device', 'manage-device', 'rotate-nas-01', 'delete-nas-01']) expect(has(w, id), id).toBe(false);
+    for (const id of ['add-device', 'starter-card', 'manage-device', 'rotate-nas-01', 'delete-nas-01']) expect(has(w, id), id).toBe(false);
   };
 
   it('an editor may add and manage', async () => {
@@ -364,13 +410,15 @@ describe('device permissions', () => {
   });
 
   it('a viewer sees the devices and changes nothing', async () => {
-    const { wrapper, router } = await mountLifecycle(deviceCloud([adrNode()], 'viewer'), '/home/devices');
+    const server = deviceCloud([adrNode()], 'viewer');
+    const { wrapper, router } = await mountLifecycle(server, '/home/devices');
     for (const path of ['/home/devices', '/home/devices/nas-01', '/home/team']) {
       await router.push(path);
       await settle();
       expect(wrapper.text()).toContain('NAS');
       nothingToManage(wrapper);
     }
+    expect(server.sent('POST', AGENTS)).toEqual([]);
   });
 
   it('a viewer of an empty project is told whom to ask', async () => {

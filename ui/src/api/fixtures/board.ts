@@ -3,7 +3,7 @@
  * demo's devices and apps (cloud/internal/store/board_data.go).
  */
 import { DAY_MS, utcDayStart } from '../../domain/analytics';
-import { DEFAULT_MAX_CARDS, deviceMetricUnit, fleetFromNodes, KINDS, MAX_CARD_TITLE } from '../../domain/projectBoard';
+import { DEFAULT_MAX_CARDS, deviceMetricUnit, fleetFromNodes, KINDS, MAX_CARD_TITLE, starterCardTitle } from '../../domain/projectBoard';
 import { metricLabel } from '../map';
 import { nameFault } from '../../domain/names';
 import { toMs } from '../../domain/format';
@@ -238,7 +238,16 @@ const SEEDS: Record<string, Seed[]> = {
   ],
 };
 
-export function createFixtureBoardClient(world: BoardWorld): BoardClient {
+type Starter =
+  | { kind: 'device'; node: Node }
+  | { kind: 'vitals'; node: Node; sourceId: string }
+  | { kind: 'app'; id: string; name: string };
+
+export interface FixtureBoard extends BoardClient {
+  addStarterCard(projectId: string, starter: Starter): void;
+}
+
+export function createFixtureBoardClient(world: BoardWorld): FixtureBoard {
   const now = () => new Date(FIXTURE_NOW).toISOString();
   let lastId = 0;
   const boards = new Map<string, Stored[]>();
@@ -329,7 +338,48 @@ export function createFixtureBoardClient(world: BoardWorld): BoardClient {
   };
   const cards = (projectId: string, b: Stored[]) => b.map((c, i) => view(projectId, c, i));
 
+  function insert(b: Stored[], input: BoardCardInput): Stored {
+    const c: Stored = {
+      id: `card_demo${++lastId}`, title: input.title.trim(), kind: input.kind, layout: input.layout, window: input.window,
+      series: input.series.map(toSeriesInput), created_at: now(), updated_at: now(),
+    };
+    b.splice(input.position ?? b.length, 0, c);
+    return c;
+  }
+
+  // Only hosts created with the option get a chart. Removing a pending device releases it too.
+  const awaitingVitals = new WeakSet<Node>();
   return {
+    addStarterCard(projectId, starter) {
+      const b = boardOf(projectId, `fixture:board/${projectId}`);
+      if (starter.kind === 'device' && starter.node.role === 'agent') awaitingVitals.add(starter.node);
+      if (starter.kind === 'vitals' && !awaitingVitals.delete(starter.node)) return;
+      if (b.length >= DEFAULT_MAX_CARDS) return;
+      switch (starter.kind) {
+        case 'device':
+          if (!b.some((c) => c.kind === 'fleet_health')) {
+            insert(b, { title: KINDS.fleet_health.name, kind: 'fleet_health', layout: 'overlay', window: '24h', series: [] });
+          }
+          break;
+        case 'vitals':
+          insert(b, {
+            title: starterCardTitle(starter.node.name, 'CPU & RAM'), kind: 'chart', layout: 'overlay', window: '24h',
+            series: [
+              device(starter.node.id, starter.sourceId, 'cpu_usage_percent', 'avg', 'CPU'),
+              device(starter.node.id, starter.sourceId, 'memory_usage_percent', 'avg', 'RAM'),
+            ],
+          });
+          break;
+        case 'app':
+          insert(b, {
+            title: starterCardTitle(starter.name, 'Sessions'), kind: 'chart', layout: 'overlay', window: '7d',
+            series: [
+              { source: 'app', app_id: starter.id, metric: 'session_count', agg: 'count' },
+              { source: 'app', app_id: starter.id, metric: 'session_length_avg', agg: 'avg' },
+            ],
+          });
+      }
+    },
     async getBoard(projectId) {
       const b = boardOf(projectId, `fixture:board/${projectId}`);
       return {
@@ -357,10 +407,8 @@ export function createFixtureBoardClient(world: BoardWorld): BoardClient {
       const b = boardOf(projectId, path);
       if (b.length >= DEFAULT_MAX_CARDS) throw new ApiError(409, path, `a board holds at most ${DEFAULT_MAX_CARDS} cards`, 'conflict');
       check(projectId, input, path);
-      const c: Stored = { id: `card_demo${++lastId}`, title: input.title.trim(), kind: input.kind, layout: input.layout, window: input.window, series: input.series.map(toSeriesInput), created_at: now(), updated_at: now() };
-      const at = Math.min(input.position ?? b.length, b.length);
-      b.splice(at, 0, c);
-      return view(projectId, c, at);
+      const c = insert(b, input);
+      return view(projectId, c, b.indexOf(c));
     },
     async updateCard(projectId, cardId, patch) {
       const path = `fixture:board/${projectId}/cards/${cardId}`;

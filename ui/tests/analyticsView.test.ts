@@ -21,7 +21,10 @@ afterEach(() => {
   unmountView();
   vi.useRealTimers();
 });
-beforeEach(resetSingletons);
+beforeEach(() => {
+  localStorage.clear();
+  resetSingletons();
+});
 
 const navLabels = () => $$('.nav-i').map((n) => n.textContent?.trim() ?? '');
 
@@ -56,6 +59,7 @@ describe('Analytics capability gating', () => {
     await vi.waitFor(() => expect(m.router.currentRoute.value.name).toBe('dashboard'));
     expect(navLabels().some((l) => l.startsWith('Apps'))).toBe(false);
     expect($('.an')).toBeNull();
+    expect(tid('starter-card')).toBeNull();
     expect(analyticsCalls(server.urls())).toEqual([]);
   });
 
@@ -89,6 +93,7 @@ describe('Analytics role gating', () => {
     await click(tid('open-keys'));
     expect(tid('keys-read-only')).not.toBeNull();
     expect(tid('create-open')).toBeNull();
+    expect(tid('starter-card')).toBeNull();
     expect(tid('rotate-app_s1')).toBeNull();
     expect(tid('delete-app_s1')).toBeNull();
     expect(tid('rename-app_s1')).toBeNull();
@@ -133,6 +138,8 @@ describe('Analytics states', () => {
     await vi.waitFor(() => expect(tid('empty-apps')).not.toBeNull());
     await click(tid('add-app'));
     expect(tid('create-form')).not.toBeNull();
+    expect((tid('starter-card') as HTMLInputElement).checked).toBe(true);
+    expect(tid('starter-card-hint')!.textContent).toBe('Adds a Sessions chart to the Dashboard.');
 
     // An empty name is refused locally.
     await click(tid('create-submit'));
@@ -141,7 +148,7 @@ describe('Analytics states', () => {
 
     await input(tid('create-name'), '  Starfall Demo ');
     await click(tid('create-submit'));
-    expect(posts).toEqual([{ name: 'Starfall Demo' }]);
+    expect(posts).toEqual([{ name: 'Starfall Demo', add_starter_card: true }]);
     await vi.waitFor(() => expect(tid('fresh-key')).not.toBeNull());
     expect(tid('fresh-key')!.textContent).toContain(KEY);
 
@@ -182,10 +189,14 @@ describe('Analytics states', () => {
   });
 
   it('shows the plan limit when creating one app too many', async () => {
+    const posts: unknown[] = [];
     const server = cloudServer({
       routes: {
-        '/api/v1/projects/home/analytics/apps': (_u: string, init?: RequestInit) =>
-          init?.method === 'POST' ? json(adrError('plan_limit_exceeded', 'Your plan allows 1 analytics app per project'), 403) : json([wireApp()]),
+        '/api/v1/projects/home/analytics/apps': (_u: string, init?: RequestInit) => {
+          if (init?.method !== 'POST') return json([wireApp()]);
+          posts.push(JSON.parse(String(init.body)));
+          return json(adrError('plan_limit_exceeded', 'Your plan allows 1 analytics app per project'), 403);
+        },
       },
     });
     await mountCloud(server.fetch);
@@ -193,7 +204,9 @@ describe('Analytics states', () => {
     await click(tid('open-keys'));
     await click(tid('create-open'));
     await input(tid('create-name'), 'Second');
+    await click(tid('starter-card'));
     await click(tid('create-submit'));
+    expect(posts).toEqual([{ name: 'Second' }]);
     await vi.waitFor(() => expect(tid('create-error')).not.toBeNull());
     expect(tid('create-error')!.textContent).toContain('Your plan allows 1 analytics app per project.');
   });

@@ -473,7 +473,7 @@ describe('analytics HTTP client', () => {
 
   it('throws typed errors and never sends an invalid query', async () => {
     const { c } = client(adrError('plan_limit_exceeded', 'limit'), 403);
-    await expect(c.createApp('home', 'X')).rejects.toMatchObject({ status: 403, code: 'plan_limit_exceeded' });
+    await expect(c.createApp('home', { name: 'X' })).rejects.toMatchObject({ status: 403, code: 'plan_limit_exceeded' });
     const bad = client({});
     await expect(bad.c.overview('home', 'app_1', { window: { from: 0, to: D * 400 }, versions: [], osFamilies: [] })).rejects.toThrow(/analytics query/);
     expect(bad.fetch).not.toHaveBeenCalled();

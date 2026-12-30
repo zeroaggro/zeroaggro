@@ -21,6 +21,7 @@ import type {
   AnalyticsTrendDay,
 } from '../analyticsWire';
 import type { AnalyticsAppPatch, AnalyticsClient } from '../analytics';
+import type { FixtureBoard } from './board';
 import { ApiError } from '../errors';
 import {
   analyticsQueryProblem,
@@ -326,6 +327,7 @@ export interface FixtureAnalytics extends AnalyticsClient {
 export function createFixtureAnalyticsClient(
   knownProject: (projectId: string, path: string) => void,
   now: () => number,
+  addStarterCard: FixtureBoard['addStarterCard'],
 ): FixtureAnalytics {
   const t0 = now();
   const iso = (ms: number) => new Date(ms).toISOString();
@@ -358,7 +360,7 @@ export function createFixtureAnalyticsClient(
     async getApp(projectId, appId) {
       return view(find(projectId, appId, `fixture:analytics/${projectId}/${appId}`));
     },
-    async createApp(projectId, name) {
+    async createApp(projectId, { name, add_starter_card }) {
       const path = `fixture:analytics/${projectId}`;
       knownProject(projectId, path);
       const problem = appNameProblem(name);
@@ -368,6 +370,7 @@ export function createFixtureAnalyticsClient(
       }
       const a: FxApp = { projectId, id: `app_${randomHex(16)}`, name: name.trim(), disabled: false, created_at: iso(now()), rotated_at: null, data: false, stats: board() };
       apps.push(a);
+      if (add_starter_card) addStarterCard(projectId, { kind: 'app', id: a.id, name: a.name });
       return withKey(a);
     },
     async updateApp(projectId, appId, patch: AnalyticsAppPatch) {

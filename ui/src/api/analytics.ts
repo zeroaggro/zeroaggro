@@ -43,6 +43,11 @@ import {
 import { endpoints } from './endpoints';
 import { checkedBody, createSessionCaller, parsedBody, type HttpClientOptions } from './http';
 
+export interface NewAppInput {
+  name: string;
+  add_starter_card?: boolean;
+}
+
 /** PATCH input: omitted fields stay. */
 export interface AnalyticsAppPatch {
   name?: string;
@@ -65,7 +70,7 @@ export interface AnalyticsClient {
    * 201 with the app and its public key, readable this once. ApiError `plan_limit_exceeded`
    * (403) when the plan's app limit is reached, `invalid_json` for a bad name.
    */
-  createApp(projectId: string, name: string): Promise<AnalyticsAppWithKey>;
+  createApp(projectId: string, input: NewAppInput): Promise<AnalyticsAppWithKey>;
   updateApp(projectId: string, appId: string, patch: AnalyticsAppPatch): Promise<AnalyticsApp>;
   /** A new key, readable this once; the old key gets 401 at the ingest at once. */
   rotateKey(projectId: string, appId: string): Promise<AnalyticsAppWithKey>;
@@ -115,9 +120,11 @@ export function createAnalyticsClient(options: HttpClientOptions = {}): Analytic
       const path = endpoints.analyticsApp(projectId, appId);
       return checkedBody(await call(path), path, isAnalyticsApp);
     },
-    async createApp(projectId, name) {
+    async createApp(projectId, input) {
       const path = endpoints.analyticsApps(projectId);
-      return checkedBody(await call(path, { method: 'POST', json: { name } }), path, isAnalyticsAppWithKey);
+      const json: NewAppInput = { name: input.name };
+      if (input.add_starter_card) json.add_starter_card = true;
+      return checkedBody(await call(path, { method: 'POST', json }), path, isAnalyticsAppWithKey);
     },
     async updateApp(projectId, appId, patch) {
       const path = endpoints.analyticsApp(projectId, appId);

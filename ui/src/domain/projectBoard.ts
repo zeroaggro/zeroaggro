@@ -669,6 +669,13 @@ export function kindAvailable(kind: BoardKind, c: BoardCatalog): boolean {
 
 const clip = (s: string, max: number) => ([...s].length > max ? `${[...s].slice(0, max - 1).join('')}…` : s);
 
+/** Leave the metric readable even when the device or app name fills the whole title. */
+export function starterCardTitle(name: string, metric: string): string {
+  const suffix = ` · ${metric}`;
+  const room = MAX_CARD_TITLE - [...suffix].length;
+  return ([...name].length > room ? `${[...name].slice(0, room - 1).join('').trimEnd()}…` : name) + suffix;
+}
+
 /** "Fleet Health", "eu-1 · CPU", "eu-1 · CPU & RAM", "CPU, Session count & Live sessions". */
 export function suggestCardTitle(d: Pick<CardDraft, 'kind' | 'series'>, c: BoardCatalog): string {
   if (d.kind === 'fleet_health') return KINDS.fleet_health.name;

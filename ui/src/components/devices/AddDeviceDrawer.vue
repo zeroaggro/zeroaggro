@@ -7,6 +7,7 @@ import { changeOutcomeUnknown } from '../../api/errors';
 import { describeDeviceError, deviceNameProblem } from '../../domain/devices';
 import { MAX_NAME } from '../../domain/names';
 import { invalidateQueries } from '../../queries/cache';
+import StarterCardOption from '../board/StarterCardOption.vue';
 import type { IconName } from '../icons';
 import Icon from '../Icon.vue';
 import SideDrawer from '../SideDrawer.vue';
@@ -24,6 +25,7 @@ const nameId = useId();
 const errorId = useId();
 const hintId = useId();
 const kind = ref<DeviceRole>(props.role);
+const starter = ref<InstanceType<typeof StarterCardOption> | null>(null);
 const name = ref('');
 /** What is wrong with the name; `failure` is a refused or failed request. */
 const problem = ref<string | null>(null);
@@ -49,7 +51,7 @@ async function submit() {
   }
   busy.value = true;
   try {
-    const res = await agents.createAgent(props.project.id, { name: name.value.trim(), kind: kind.value });
+    const res = await agents.createAgent(props.project.id, { name: name.value.trim(), kind: kind.value, ...starter.value?.input() });
     emit('created', res);
     invalidateQueries();
   } catch (err) {
@@ -107,6 +109,7 @@ async function submit() {
           <p :id="hintId" class="hint">Usually the hostname; the {{ kind === 'relay' ? 'relay' : 'agent' }} reports under this name.</p>
         </div>
       </div>
+      <StarterCardOption ref="starter" :kind="kind" :busy="busy" />
       <p v-if="failure" class="ferr" role="alert" data-testid="add-device-error"><Icon name="crit" size="sm" />{{ failure }}</p>
       <div class="note">
         <Icon name="key" />

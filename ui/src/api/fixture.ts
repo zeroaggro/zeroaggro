@@ -97,17 +97,23 @@ export function createFixtureApi(options: FixtureOptions = {}): ApiContext {
     },
   };
 
+  const board = createFixtureBoardClient({
+    known,
+    nodes: (id) => nodeTable[id] ?? [],
+    openIssues: (id) => issues(id).filter((i) => i.status === 'open'),
+    apps: (id) => analytics.boardApps(id),
+  });
+  const analytics = createFixtureAnalyticsClient(known, () => FIXTURE_NOW, board.addStarterCard);
+
   const demo: DemoControls = {
     setAllClear: (on) => { allClear = on; },
     isAllClear: () => allClear,
     setConnectionMode: (mode) => { connection = mode; },
     simulateHeartbeat: (projectId, nodeId) => {
       const node = nodeTable[projectId]?.find((n) => n.id === nodeId);
-      if (node) firstHeartbeat(node, sourceTable[projectId] ??= []);
+      if (node) firstHeartbeat(node, sourceTable[projectId] ??= [], board.addStarterCard);
     },
   };
-
-  const analytics = createFixtureAnalyticsClient((id, path) => known(id, path), () => FIXTURE_NOW);
 
   return {
     mode: 'fixture',
@@ -120,15 +126,10 @@ export function createFixtureApi(options: FixtureOptions = {}): ApiContext {
     auth: createFixtureAuthClient(),
     projects: createUnsupportedProjectsClient(),
     team: createUnsupportedTeamClient(),
-    agents: createFixtureAgentsClient(nodeTable, sourceTable, issueTable, (id, path) => known(id, path)),
+    agents: createFixtureAgentsClient(nodeTable, sourceTable, issueTable, known, board.addStarterCard),
     sinks: createFixtureSinksClient(sinkTable, (id, path) => known(id, path), () => FIXTURE_NOW),
     analytics,
-    board: createFixtureBoardClient({
-      known,
-      nodes: (id) => nodeTable[id] ?? [],
-      openIssues: (id) => issues(id).filter((i) => i.status === 'open'),
-      apps: analytics.boardApps,
-    }),
+    board,
     // The demo offers no passkeys (capabilities.passkeys is false).
     passkeys: createUnavailablePasskeyClient(),
   };

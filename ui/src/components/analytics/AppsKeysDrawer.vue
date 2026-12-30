@@ -20,6 +20,7 @@ import type { SnippetLang } from '../../domain/analyticsSnippet';
 import { analyticsPlanLine } from '../../domain/projects';
 import { useProjectDetails } from '../../queries';
 import { invalidateQueries } from '../../queries/cache';
+import StarterCardOption from '../board/StarterCardOption.vue';
 import Icon from '../Icon.vue';
 import OneTimeKey from './OneTimeKey.vue';
 import IntegrationSnippet from './IntegrationSnippet.vue';
@@ -73,6 +74,7 @@ const planLine = computed(() => (details.value.data ? analyticsPlanLine(props.ap
 
 /* ── Create ── */
 const creating = ref(props.create && props.canEdit);
+const starter = ref<InstanceType<typeof StarterCardOption> | null>(null);
 const newName = ref('');
 const createError = ref<string | null>(null);
 function openCreate() {
@@ -90,7 +92,7 @@ async function submitCreate() {
   busy.value = 'create';
   createError.value = null;
   try {
-    const res = await analytics.createApp(props.projectId, newName.value.trim());
+    const res = await analytics.createApp(props.projectId, { name: newName.value.trim(), ...starter.value?.input() });
     creating.value = false;
     emit('created', res);
     invalidateQueries();
@@ -214,6 +216,7 @@ onBeforeUnmount(() => {
           <span v-if="createError" class="ferr" role="alert" data-testid="create-error"><Icon name="crit" size="sm" />{{ createError }}</span>
           <span v-else class="hint">Shown in the app switcher. Use one app per game or build flavour, so a demo build doesn’t mix into the full game’s numbers.</span>
         </div>
+        <StarterCardOption ref="starter" kind="app" :busy="busy !== null" />
         <div class="appc-acts">
           <button type="submit" class="btn primary" :disabled="busy === 'create'" data-testid="create-submit">
             <span v-if="busy === 'create'" class="spin" aria-hidden="true" /><Icon v-else name="plus" />Create app

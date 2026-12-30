@@ -7,6 +7,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApi } from '../src/api';
 import { createFixtureApi } from '../src/api/fixture';
+import { AUTO_REFRESH_MS } from '../src/composables/live';
 import { CARD_REFRESH_MS } from '../src/queries/projectBoard';
 import { adrError, adrNodes, adrProjects, fakeServer, json, signedIn } from './adrFixtures';
 import { track, unmountAll } from './authHarness';
@@ -32,7 +33,10 @@ const board = async (opts: Parameters<typeof boardCloud>[0] = {}) => {
 };
 const kpi = (over: Partial<WireCard> = {}) => wireCard({ id: 'k', title: 'Sessions', kind: 'kpi', window: '30d', series: [out(sessions(), 'sessions')], ...over });
 
-beforeEach(resetSingletons);
+beforeEach(() => {
+  localStorage.clear();
+  resetSingletons();
+});
 afterEach(() => {
   unmountAll();
   vi.useRealTimers();
@@ -275,6 +279,36 @@ describe('arranging', () => {
 });
 
 describe('around the board', () => {
+  it('refreshes a cached dashboard when returning from creating an app', async () => {
+    const ctx = createFixtureApi();
+    const read = vi.spyOn(ctx.board, 'getBoard');
+    const { wrapper: w, router } = track(await mountApp('/home/dashboard', ctx));
+    expect(read).toHaveBeenCalledWith('home');
+    await router.push('/home/apps');
+    await settle();
+    read.mockClear();
+    await click(w, T('add-app'));
+    await w.get(T('create-name')).setValue('Arcade');
+    await w.get(T('create-form')).trigger('submit');
+    await settle();
+    await click(w, T('drawer-close'));
+    await router.push('/home/dashboard');
+    await settle();
+    expect(read).toHaveBeenCalledWith('home');
+    expect(text(w, 'project-board')).toContain('Arcade · Sessions');
+  });
+
+  it('picks up a host chart added after check-in on the normal dashboard refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { server, w } = await board({ cards: [FLEET] });
+    expect(order(w)).toEqual(['fleet']);
+    server.board.cards.push(wireCard({ title: 'NAS · CPU & RAM', series: [out(cpu()), out(ram())] }));
+    await vi.advanceTimersByTimeAsync(AUTO_REFRESH_MS);
+    await settle();
+    expect(order(w)).toEqual(['fleet', 'c1']);
+    expect(card(w, 'c1').text()).toContain('NAS · CPU & RAM');
+  });
+
   it('puts the standing issues first', async () => {
     const { w } = await board({ cards: [FLEET] });
     const clear = w.find(T('all-clear')).element;

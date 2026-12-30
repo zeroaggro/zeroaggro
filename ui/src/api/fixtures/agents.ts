@@ -2,6 +2,7 @@
 import type { AgentsClient } from '../agents';
 import { ApiError } from '../errors';
 import { FIXTURE_NOW } from './clock';
+import type { FixtureBoard } from './board';
 import { latestVitals } from './series';
 import type { Agent, Issue, Node, Source } from '../types';
 import { nameFault } from '../../domain/names';
@@ -25,7 +26,7 @@ const toAgent = (n: Node): Agent => ({
 });
 
 /** What a new demo device reports with its first heartbeat. */
-export function firstHeartbeat(n: Node, sources: Source[]): void {
+export function firstHeartbeat(n: Node, sources: Source[], addStarterCard: FixtureBoard['addStarterCard']): void {
   if (n.status !== 'never_seen') return;
   const now = new Date(FIXTURE_NOW).toISOString();
   const relay = n.role === 'relay';
@@ -47,6 +48,7 @@ export function firstHeartbeat(n: Node, sources: Source[]): void {
   } else {
     n.summary = 'CPU 4% · RAM 22%';
     n.latest = latestVitals(n.id, own[1]!.id, now, 4, 22);
+    addStarterCard(n.project_id, { kind: 'vitals', node: n, sourceId: own[1]!.id });
     n.disks = [{ key: '/', mount: '/', used_bytes: 12e9, total_bytes: 80e9, warn_pct: 80, full_in_days: null }];
   }
 }
@@ -57,6 +59,7 @@ export function createFixtureAgentsClient(
   /** Open issues. */
   issues: Record<string, Issue[]>,
   known: (projectId: string, path: string) => void,
+  addStarterCard: FixtureBoard['addStarterCard'],
 ): AgentsClient {
   const list = (projectId: string) => (nodes[projectId] ??= []);
   const find = (projectId: string, agentId: string, path: string): Node => {
@@ -90,6 +93,7 @@ export function createFixtureAgentsClient(
       };
       const token = issue(n);
       list(projectId).push(n);
+      if (input.add_starter_card) addStarterCard(projectId, { kind: 'device', node: n });
       return { agent: toAgent(n), token };
     },
     async rotateAgentToken(projectId, agentId) {

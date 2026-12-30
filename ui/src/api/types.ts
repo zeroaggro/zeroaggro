@@ -406,6 +406,7 @@ export interface Agent {
 export interface NewAgentInput {
   name: string;
   kind: DeviceRole;
+  add_starter_card?: boolean;
 }
 /** The answer of a create: `token` is shown this once and never readable again. */
 export interface AgentWithToken {

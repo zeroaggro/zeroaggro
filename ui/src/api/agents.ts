@@ -32,7 +32,9 @@ export function createAgentsClient(options: HttpClientOptions = {}): AgentsClien
     },
     async createAgent(projectId, input) {
       const path = endpoints.agents(projectId);
-      const body = checkedBody(await call(path, { method: 'POST', json: { name: input.name, kind: input.kind } }), path, isWireAgentCreated);
+      const json: NewAgentInput = { name: input.name, kind: input.kind };
+      if (input.add_starter_card) json.add_starter_card = true;
+      const body = checkedBody(await call(path, { method: 'POST', json }), path, isWireAgentCreated);
       return { agent: mapAgent(body.agent), token: body.token };
     },
     async rotateAgentToken(projectId, agentId) {
